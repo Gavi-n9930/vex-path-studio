@@ -16,7 +16,7 @@ import {
   exportProjectJson,
   exportSimplifiedV5,
 } from './engine/exporter.ts';
-import { DEFAULT_ROUTINES, TEAM_29295C_DRIVETRAIN } from './engine/presets.ts';
+import { DEFAULT_DRIVETRAIN, DEFAULT_ROUTINES } from './engine/presets.ts';
 import { generateTrajectory } from './engine/profiler.ts';
 import type {
   DrivetrainConfig,
@@ -69,7 +69,7 @@ export default function App() {
   const history = useHistory<WorkspaceState>({
     routines: DEFAULT_ROUTINES,
     activeRoutineId: DEFAULT_ROUTINES[0].id,
-    drivetrain: TEAM_29295C_DRIVETRAIN,
+    drivetrain: DEFAULT_DRIVETRAIN,
   });
   const { routines, activeRoutineId, drivetrain } = history.state;
 
@@ -479,12 +479,12 @@ export default function App() {
     history.reset({
       routines: DEFAULT_ROUTINES,
       activeRoutineId: DEFAULT_ROUTINES[0].id,
-      drivetrain: TEAM_29295C_DRIVETRAIN,
+      drivetrain: DEFAULT_DRIVETRAIN,
     });
     setSelectedWaypointId(DEFAULT_ROUTINES[0].waypoints[0].id);
     playback.reset();
     setConfirmResetOpen(false);
-    setNotice({ kind: 'ok', text: 'Reset workspace to Team 29295C defaults.' });
+    setNotice({ kind: 'ok', text: 'Reset workspace to default presets.' });
   }, [history, playback]);
 
   const exportText = useMemo(() => {
@@ -620,6 +620,13 @@ export default function App() {
 
           {activeTab === 'planner' && (
             <>
+              <div className="view-header">
+                <h1 className="t-large-title">Path Planner</h1>
+                <p className="view-subtitle">
+                  Drag waypoints or tangent handles across the 12&times;12 ft field to shape smooth autonomous curves and check match timing.
+                </p>
+              </div>
+
               <div className="routine-picker-mobile">
                 <label htmlFor="mobile-routine-select" className="visually-hidden">
                   Active routine
@@ -722,35 +729,59 @@ export default function App() {
           )}
 
           {activeTab === 'drivetrain' && (
-            <DrivetrainPanel
-              config={drivetrain}
-              metrics={drivetrainMetrics}
-              onChange={handleDrivetrainChange}
-              onRequestReset={() => setConfirmResetOpen(true)}
-              onSave={handleSaveDrivetrain}
-              isSaving={isSavingDrivetrain}
-            />
+            <>
+              <div className="view-header">
+                <h1 className="t-large-title">Drivetrain</h1>
+                <p className="view-subtitle">
+                  Configure V5 motors, gearing, wheels, and chassis mass to update live speed, torque, and trajectory physics.
+                </p>
+              </div>
+              <DrivetrainPanel
+                config={drivetrain}
+                metrics={drivetrainMetrics}
+                onChange={handleDrivetrainChange}
+                onRequestReset={() => setConfirmResetOpen(true)}
+                onSave={handleSaveDrivetrain}
+                isSaving={isSavingDrivetrain}
+              />
+            </>
           )}
 
           {activeTab === 'telemetry' && (
-            <TelemetryCharts
-              trajectory={trajectory}
-              currentTime={playback.currentTime}
-              onSeek={playback.seek}
-              routineName={activeRoutine.name}
-            />
+            <>
+              <div className="view-header">
+                <h1 className="t-large-title">Telemetry</h1>
+                <p className="view-subtitle">
+                  Inspect synchronized velocity, curvature, lateral load, and acceleration across the active trajectory.
+                </p>
+              </div>
+              <TelemetryCharts
+                trajectory={trajectory}
+                currentTime={playback.currentTime}
+                onSeek={playback.seek}
+                routineName={activeRoutine.name}
+              />
+            </>
           )}
 
           {activeTab === 'export' && (
-            <ExportPanel
-              format={exportFormat}
-              onChangeFormat={setExportFormat}
-              options={exportOptions}
-              onChangeOptions={setExportOptions}
-              outputText={exportText}
-              onImportProject={handleImportProject}
-              routineSlug={routineSlug}
-            />
+            <>
+              <div className="view-header">
+                <h1 className="t-large-title">Export C++</h1>
+                <p className="view-subtitle">
+                  Generate ready-to-paste autonomous routines for Simplified V5, LemLib, JAR / VEXcode, or portable JSON.
+                </p>
+              </div>
+              <ExportPanel
+                format={exportFormat}
+                onChangeFormat={setExportFormat}
+                options={exportOptions}
+                onChangeOptions={setExportOptions}
+                outputText={exportText}
+                onImportProject={handleImportProject}
+                routineSlug={routineSlug}
+              />
+            </>
           )}
         </main>
       </div>
@@ -766,10 +797,10 @@ export default function App() {
           onClick={() => setConfirmResetOpen(false)}
         >
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
-            <h2 id="reset-dialog-title">Reset to Team 29295C Defaults?</h2>
+            <h2 id="reset-dialog-title">Reset to Default Presets?</h2>
             <p>
-              This restores the default Team 29295C drivetrain specification and sample autonomous
-              routines in your current view. Saved routines in your account are not deleted.
+              This restores the default drivetrain specification and sample autonomous routines in
+              your current view. Saved routines in your account are not deleted.
             </p>
             <div className="modal-actions">
               <button

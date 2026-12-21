@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROUTINES, TEAM_29295C_DRIVETRAIN } from '../presets.ts';
+import { DEFAULT_DRIVETRAIN, DEFAULT_ROUTINES } from '../presets.ts';
 import { checkWallCollision, generateTrajectory, sampleAtTime } from '../profiler.ts';
 import type { Waypoint } from '../types.ts';
 
@@ -23,7 +23,7 @@ function wp(id: string, x: number, y: number, extra: Partial<Waypoint> = {}): Wa
 describe('trajectory profiler', () => {
   it('produces zero endpoint velocities, finite non-decreasing timestamps, and respects wheel saturation', () => {
     for (const routine of DEFAULT_ROUTINES) {
-      const traj = generateTrajectory(routine.waypoints, TEAM_29295C_DRIVETRAIN);
+      const traj = generateTrajectory(routine.waypoints, DEFAULT_DRIVETRAIN);
       const vMax = traj.drivetrainMetrics.realisticSpeedInPerSec;
 
       expect(traj.samples.length).toBeGreaterThan(10);
@@ -52,7 +52,7 @@ describe('trajectory profiler', () => {
       wp('mid', -30, 10, { stopHere: true }),
       wp('end', -30, -10, { reverse: true, stopHere: true }),
     ];
-    const traj = generateTrajectory(pts, TEAM_29295C_DRIVETRAIN);
+    const traj = generateTrajectory(pts, DEFAULT_DRIVETRAIN);
     expect(traj.waypointTimes.length).toBe(3);
 
     const midSample = sampleAtTime(traj, traj.waypointTimes[1]);
@@ -71,7 +71,7 @@ describe('trajectory profiler', () => {
       wp('a', 0, -24, { headingDeg: 0, autoHeading: false, tangentOut: 14 }),
       wp('b', -24, 0, { headingDeg: 270, autoHeading: false, tangentIn: 14 }),
     ];
-    const tFwd = generateTrajectory(fwdLeftTurn, TEAM_29295C_DRIVETRAIN);
+    const tFwd = generateTrajectory(fwdLeftTurn, DEFAULT_DRIVETRAIN);
     const midFwd = tFwd.samples[Math.floor(tFwd.samples.length / 2)];
     expect(midFwd.curvature).toBeGreaterThan(0);
     expect(midFwd.rightWheelVel).toBeGreaterThan(midFwd.leftWheelVel);
@@ -81,7 +81,7 @@ describe('trajectory profiler', () => {
       wp('a', 0, 24, { headingDeg: 0, autoHeading: false, tangentOut: 14 }),
       wp('b', 24, 0, { headingDeg: 90, autoHeading: false, tangentIn: 14, reverse: true }),
     ];
-    const tRev = generateTrajectory(revTurn, TEAM_29295C_DRIVETRAIN);
+    const tRev = generateTrajectory(revTurn, DEFAULT_DRIVETRAIN);
     const midRev = tRev.samples[Math.floor(tRev.samples.length / 2)];
     expect(midRev.reverse).toBe(true);
     expect(Math.abs(midRev.leftWheelVel)).toBeGreaterThan(Math.abs(midRev.rightWheelVel));
@@ -97,7 +97,7 @@ describe('trajectory profiler', () => {
   });
 
   it('interpolates poses smoothly via sampleAtTime', () => {
-    const traj = generateTrajectory(DEFAULT_ROUTINES[0].waypoints, TEAM_29295C_DRIVETRAIN);
+    const traj = generateTrajectory(DEFAULT_ROUTINES[0].waypoints, DEFAULT_DRIVETRAIN);
     const tHalf = traj.totalTimeSec / 2;
     const s = sampleAtTime(traj, tHalf);
     expect(s.t).toBeCloseTo(tHalf, 5);

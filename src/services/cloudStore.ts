@@ -160,7 +160,7 @@ export function subscribeUserDrivetrain(
       }
       const d = snap.data();
       onData({
-        robotName: clampString(String(d.robotName ?? 'Team 29295C'), 80, 'Team 29295C'),
+        robotName: clampString(String(d.robotName ?? 'V5 Competition Base'), 80, 'V5 Competition Base'),
         cartridgeRpm: ([100, 200, 600].includes(d.cartridgeRpm) ? d.cartridgeRpm : 600) as 100 | 200 | 600,
         motorCount: ([2, 4, 6, 8].includes(d.motorCount) ? d.motorCount : 6) as 2 | 4 | 6 | 8,
         drivingTeeth: Number(d.drivingTeeth ?? 36),
@@ -197,7 +197,7 @@ export async function saveUserDrivetrain(
     const createdAt = existing.exists() ? existing.data().createdAt : serverTimestamp();
     await setDoc(ref, {
       ownerId: uid,
-      robotName: clampString(config.robotName, 80, 'Team 29295C'),
+      robotName: clampString(config.robotName, 80, 'V5 Competition Base'),
       cartridgeRpm: config.cartridgeRpm,
       motorCount: config.motorCount,
       drivingTeeth: Math.max(12, Math.min(84, Math.round(config.drivingTeeth))),

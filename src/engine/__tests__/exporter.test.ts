@@ -7,7 +7,7 @@ import {
   exportTelemetryCsv,
   parseProjectJson,
 } from '../exporter.ts';
-import { DEFAULT_ROUTINES, TEAM_29295C_DRIVETRAIN } from '../presets.ts';
+import { DEFAULT_DRIVETRAIN, DEFAULT_ROUTINES } from '../presets.ts';
 import { generateTrajectory } from '../profiler.ts';
 
 const defaultOpts = {
@@ -19,13 +19,13 @@ const defaultOpts = {
 
 describe('code & project exporters', () => {
   const routine = DEFAULT_ROUTINES[0];
-  const traj = generateTrajectory(routine.waypoints, TEAM_29295C_DRIVETRAIN);
+  const traj = generateTrajectory(routine.waypoints, DEFAULT_DRIVETRAIN);
 
   it('exports valid Simplified-V5-Templatee C++ API calls', () => {
-    const code = exportSimplifiedV5(routine, traj, TEAM_29295C_DRIVETRAIN, defaultOpts);
+    const code = exportSimplifiedV5(routine, traj, DEFAULT_DRIVETRAIN, defaultOpts);
     expect(code).toContain('#include "vex.h"');
     expect(code).toContain('#include "config.h"');
-    expect(code).toContain('Team 29295C');
+    expect(code).toContain('V5 Competition Base');
     expect(code).toContain('void autonomousLeft()');
     expect(code).toContain('resetOdometry(');
     expect(code).toContain('turnToHeading(');
@@ -56,11 +56,11 @@ describe('code & project exporters', () => {
   });
 
   it('round-trips project JSON and rejects malformed payloads', () => {
-    const raw = exportProjectJson(routine, TEAM_29295C_DRIVETRAIN);
+    const raw = exportProjectJson(routine, DEFAULT_DRIVETRAIN);
     const parsed = parseProjectJson(raw);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.project.drivetrain.robotName).toBe('Team 29295C');
+      expect(parsed.project.drivetrain.robotName).toBe('V5 Competition Base');
       expect(parsed.project.routine.waypoints.length).toBe(routine.waypoints.length);
     }
 

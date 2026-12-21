@@ -24,10 +24,10 @@ interface ToolbarProps {
 }
 
 const VIEW_TITLES: Record<NavTab, string> = {
-  planner: 'Path Planner',
+  planner: 'Planner',
   drivetrain: 'Drivetrain',
   telemetry: 'Telemetry',
-  export: 'Export C++',
+  export: 'Export',
 };
 
 export function Toolbar({
@@ -45,61 +45,65 @@ export function Toolbar({
   copied,
 }: ToolbarProps) {
   return (
-    <header className="toolbar glass">
-      <div className="toolbar-group toolbar-leading">
-        <button
-          id="btn-toggle-sidebar"
-          type="button"
-          className="btn btn--plain btn--icon sidebar-toggle-desktop"
-          aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-          aria-expanded={sidebarOpen}
-          onClick={onToggleSidebar}
-        >
-          <SidebarIcon width={18} height={18} />
-        </button>
-        <h1 className="toolbar-title">{VIEW_TITLES[activeTab]}</h1>
-      </div>
-
-      <div className="toolbar-group toolbar-center">
-        <button
-          id="btn-undo"
-          type="button"
-          className="btn btn--plain btn--sm"
-          disabled={!canUndo}
-          onClick={onUndo}
-          aria-label="Undo last change"
-          title="Undo (Ctrl+Z)"
-        >
-          <UndoIcon width={16} height={16} />
-          <span>Undo</span>
-        </button>
-        <button
-          id="btn-redo"
-          type="button"
-          className="btn btn--plain btn--sm"
-          disabled={!canRedo}
-          onClick={onRedo}
-          aria-label="Redo last change"
-          title="Redo (Ctrl+Shift+Z)"
-        >
-          <RedoIcon width={16} height={16} />
-          <span>Redo</span>
-        </button>
-        {activeTab === 'planner' && (
+    <header className="toolbar">
+      <div className="toolbar-leading">
+        <div className="toolbar-pill glass">
           <button
-            id="btn-add-waypoint-mode"
+            id="btn-toggle-sidebar"
             type="button"
-            className={`btn btn--sm ${addMode ? 'btn--active-mode' : 'btn--neutral'}`}
-            aria-pressed={addMode}
-            onClick={onToggleAddMode}
+            className="btn btn--plain btn--icon sidebar-toggle-desktop"
+            aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            aria-expanded={sidebarOpen}
+            onClick={onToggleSidebar}
           >
-            <PlusIcon width={15} height={15} />
-            <span>{addMode ? 'Adding Waypoint' : 'Add Waypoint'}</span>
+            <SidebarIcon width={18} height={18} />
           </button>
-        )}
+          <span className="toolbar-context-label">{VIEW_TITLES[activeTab]}</span>
+        </div>
       </div>
 
-      <div className="toolbar-group">
+      <div className="toolbar-center">
+        <div className="toolbar-pill glass">
+          <button
+            id="btn-undo"
+            type="button"
+            className="btn btn--plain btn--sm"
+            disabled={!canUndo}
+            onClick={onUndo}
+            aria-label="Undo last change"
+            title="Undo (Ctrl+Z)"
+          >
+            <UndoIcon width={15} height={15} />
+            <span>Undo</span>
+          </button>
+          <button
+            id="btn-redo"
+            type="button"
+            className="btn btn--plain btn--sm"
+            disabled={!canRedo}
+            onClick={onRedo}
+            aria-label="Redo last change"
+            title="Redo (Ctrl+Shift+Z)"
+          >
+            <RedoIcon width={15} height={15} />
+            <span>Redo</span>
+          </button>
+          {activeTab === 'planner' && (
+            <button
+              id="btn-add-waypoint-mode"
+              type="button"
+              className={`btn btn--sm ${addMode ? 'btn--active-mode' : 'btn--plain'}`}
+              aria-pressed={addMode}
+              onClick={onToggleAddMode}
+            >
+              <PlusIcon width={15} height={15} />
+              <span>{addMode ? 'Adding' : 'Add Waypoint'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="toolbar-pill glass">
         {activeTab === 'export' ? (
           <button
             id="btn-toolbar-primary"

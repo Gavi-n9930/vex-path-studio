@@ -1,4 +1,3 @@
-import robotPhoto from '../assets/robot-29295c.jpg';
 import { DRIVETRAIN_PRESETS } from '../engine/presets.ts';
 import type {
   CartridgeRpm,
@@ -17,11 +16,11 @@ interface DrivetrainPanelProps {
   isSaving: boolean;
 }
 
-const GEAR_CHIPS: { label: string; driving: number; driven: number }[] = [
-  { label: '36:60 (29295C)', driving: 36, driven: 60 },
-  { label: '36:48 (450 RPM)', driving: 36, driven: 48 },
-  { label: '1:1 (Direct)', driving: 36, driven: 36 },
-  { label: '48:36 (Overdrive)', driving: 48, driven: 36 },
+const GEAR_PRESETS: { label: string; driving: number; driven: number }[] = [
+  { label: '36:60', driving: 36, driven: 60 },
+  { label: '36:48', driving: 36, driven: 48 },
+  { label: '1:1', driving: 36, driven: 36 },
+  { label: '48:36', driving: 48, driven: 36 },
 ];
 
 export function DrivetrainPanel({
@@ -38,55 +37,54 @@ export function DrivetrainPanel({
 
   return (
     <div className="page-stack">
-      {/* Physical Twin Showcase Card featuring Team 29295C photo */}
-      <section className="card twin-card" aria-label="Team 29295C physical robot reference">
-        <div className="robot-photo-frame">
-          <img
-            src={robotPhoto}
-            alt="Team 29295C VEX V5 competition robot with purple anodized rails, red corner bumper rollers, 3.25 inch omni wheels, pneumatic cylinders, diagonal V5 Brain, and articulated arm"
-            className="robot-photo"
-          />
+      <div className="segmented segmented--full" role="group" aria-label="Drivetrain presets">
+        {DRIVETRAIN_PRESETS.map((preset) => {
+          const isMatch =
+            config.cartridgeRpm === preset.config.cartridgeRpm &&
+            config.motorCount === preset.config.motorCount &&
+            config.drivingTeeth === preset.config.drivingTeeth &&
+            config.drivenTeeth === preset.config.drivenTeeth &&
+            config.wheelDiameterIn === preset.config.wheelDiameterIn;
+          return (
+            <button
+              key={preset.id}
+              id={`preset-${preset.id}`}
+              type="button"
+              aria-pressed={isMatch}
+              onClick={() => onChange({ ...preset.config })}
+              title={preset.description}
+            >
+              {preset.shortLabel}
+            </button>
+          );
+        })}
+      </div>
+
+      <section className="metrics-summary-row" aria-label="Key drivetrain performance metrics">
+        <div className="metric-summary-card">
+          <span className="metric-summary-label">Wheel Speed</span>
+          <span className="metric-summary-value">{Math.round(metrics.wheelRpm)} RPM</span>
+          <span className="metric-summary-sub">
+            {config.drivingTeeth}:{config.drivenTeeth} ({metrics.gearRatio.toFixed(2)}&times;)
+          </span>
         </div>
-
-        <div>
-          <h2 className="twin-title">Team 29295C &mdash; Physical Twin</h2>
-          <p className="twin-desc">
-            Default drivetrain parameters and the top-down simulator sprite are modeled directly on
-            the Team 29295C competition robot. Adjusting motors, gear ratios, wheels, or chassis
-            mass immediately updates the 3-pass velocity profiler and estimated autonomous runtime.
-          </p>
-
-          <div className="spec-tags">
-            <span className="spec-tag">Purple Anodized C-Channels</span>
-            <span className="spec-tag">3.25&Prime; Omni Drivetrain</span>
-            <span className="spec-tag">Dual Pneumatic Tanks</span>
-            <span className="spec-tag">Corner Wall-Ride Rollers</span>
-            <span className="spec-tag">V5 Brain &amp; Inertial</span>
-          </div>
-
-          <div className="preset-grid" role="group" aria-label="Drivetrain presets">
-            {DRIVETRAIN_PRESETS.map((preset) => {
-              const isMatch =
-                config.cartridgeRpm === preset.config.cartridgeRpm &&
-                config.motorCount === preset.config.motorCount &&
-                config.drivingTeeth === preset.config.drivingTeeth &&
-                config.drivenTeeth === preset.config.drivenTeeth &&
-                config.wheelDiameterIn === preset.config.wheelDiameterIn;
-              return (
-                <button
-                  key={preset.id}
-                  id={`preset-${preset.id}`}
-                  type="button"
-                  className="chip"
-                  aria-pressed={isMatch}
-                  onClick={() => onChange({ ...preset.config })}
-                  title={preset.description}
-                >
-                  {preset.shortLabel}
-                </button>
-              );
-            })}
-          </div>
+        <div className="metric-summary-card">
+          <span className="metric-summary-label">Realistic Speed</span>
+          <span className="metric-summary-value">{metrics.realisticSpeedKph.toFixed(1)} km/h</span>
+          <span className="metric-summary-sub">
+            {metrics.realisticSpeedInPerSec.toFixed(1)} in/s at {Math.round(config.efficiency * 100)}% eff.
+          </span>
+        </div>
+        <div className="metric-summary-card">
+          <span className="metric-summary-label">Max Linear Accel</span>
+          <span className="metric-summary-value">
+            {metrics.maxLinearAccelInPerSec2.toFixed(0)} in/s&sup2;
+          </span>
+          <span className="metric-summary-sub">
+            {metrics.motorLimitedAccelInPerSec2 < metrics.tractionLimitedAccelInPerSec2
+              ? 'Motor torque limited'
+              : 'Traction limited'}
+          </span>
         </div>
       </section>
 
@@ -118,7 +116,7 @@ export function DrivetrainPanel({
           <div className="grouped-list">
             <div className="list-row">
               <label htmlFor="dt-robot-name" className="list-row-label">
-                Robot Name
+                Profile Name
               </label>
               <input
                 id="dt-robot-name"
@@ -166,28 +164,31 @@ export function DrivetrainPanel({
               </div>
             </div>
 
-            <div className="list-row" style={{ flexWrap: 'wrap' }}>
-              <div className="list-row-label">
-                <span>External Gear Ratio</span>
-                <span className="list-row-sub">Driving : Driven teeth</span>
-                <div className="chip-row">
-                  {GEAR_CHIPS.map((g) => (
-                    <button
-                      key={g.label}
-                      type="button"
-                      className="chip"
-                      aria-pressed={
-                        config.drivingTeeth === g.driving && config.drivenTeeth === g.driven
-                      }
-                      onClick={() =>
-                        onChange({ ...config, drivingTeeth: g.driving, drivenTeeth: g.driven })
-                      }
-                    >
-                      {g.label}
-                    </button>
-                  ))}
-                </div>
+            <div className="list-row">
+              <span className="list-row-label">Gear Ratio Preset</span>
+              <div className="segmented" role="group" aria-label="Common V5 gear ratios">
+                {GEAR_PRESETS.map((g) => (
+                  <button
+                    key={g.label}
+                    type="button"
+                    aria-pressed={
+                      config.drivingTeeth === g.driving && config.drivenTeeth === g.driven
+                    }
+                    onClick={() =>
+                      onChange({ ...config, drivingTeeth: g.driving, drivenTeeth: g.driven })
+                    }
+                  >
+                    {g.label}
+                  </button>
+                ))}
               </div>
+            </div>
+
+            <div className="list-row">
+              <span className="list-row-label">
+                <span>Custom Teeth</span>
+                <span className="list-row-sub">Driving : Driven</span>
+              </span>
               <div className="ratio-pair">
                 <input
                   id="dt-driving-teeth"
@@ -312,7 +313,7 @@ export function DrivetrainPanel({
             <div className="list-row">
               <label htmlFor="dt-efficiency" className="list-row-label">
                 <span>Load Efficiency</span>
-                <span className="list-row-sub">Default 80% (matches vex-speed-calc)</span>
+                <span className="list-row-sub">Default 80% under load</span>
               </label>
               <div className="slider-inline">
                 <input
@@ -331,7 +332,7 @@ export function DrivetrainPanel({
             <div className="list-row">
               <label htmlFor="dt-friction" className="list-row-label">
                 <span>Foam Friction (&mu;)</span>
-                <span className="list-row-sub">Bounds cornering &amp; launch traction</span>
+                <span className="list-row-sub">Cornering and launch grip</span>
               </label>
               <div className="slider-inline">
                 <input
@@ -357,30 +358,12 @@ export function DrivetrainPanel({
           <div className="grouped-list" style={{ marginBottom: 20 }}>
             <div className="list-row">
               <span className="list-row-label">
-                <span>Wheel Speed</span>
-                <span className="list-row-sub">
-                  Ratio {config.drivingTeeth}:{config.drivenTeeth} ({metrics.gearRatio.toFixed(2)}&times;)
-                </span>
-              </span>
-              <span className="list-row-value">{Math.round(metrics.wheelRpm)} RPM</span>
-            </div>
-            <div className="list-row">
-              <span className="list-row-label">
                 <span>Free Top Speed</span>
                 <span className="list-row-sub">
                   {metrics.freeSpeedMph.toFixed(1)} mph &middot; {metrics.freeSpeedFtPerSec.toFixed(1)} ft/s
                 </span>
               </span>
               <span className="list-row-value">{metrics.freeSpeedKph.toFixed(1)} km/h</span>
-            </div>
-            <div className="list-row">
-              <span className="list-row-label">
-                <span>Realistic Speed ({Math.round(config.efficiency * 100)}%)</span>
-                <span className="list-row-sub">
-                  {metrics.realisticSpeedInPerSec.toFixed(1)} in/s used by profiler
-                </span>
-              </span>
-              <span className="list-row-value">{metrics.realisticSpeedKph.toFixed(1)} km/h</span>
             </div>
             <div className="list-row">
               <span className="list-row-label">
@@ -398,6 +381,13 @@ export function DrivetrainPanel({
               </span>
               <span className="list-row-value">{Math.round(metrics.totalPushForceN)} N</span>
             </div>
+            <div className="list-row">
+              <span className="list-row-label">
+                <span>Wheel Circumference</span>
+                <span className="list-row-sub">{config.wheelDiameterIn}&Prime; nominal diameter</span>
+              </span>
+              <span className="list-row-value">{metrics.wheelCircumferenceCm.toFixed(1)} cm</span>
+            </div>
           </div>
 
           <div className="section-header">
@@ -407,21 +397,8 @@ export function DrivetrainPanel({
           <div className="grouped-list">
             <div className="list-row">
               <span className="list-row-label">
-                <span>Max Linear Acceleration</span>
-                <span className="list-row-sub">
-                  {metrics.motorLimitedAccelInPerSec2 < metrics.tractionLimitedAccelInPerSec2
-                    ? 'Motor torque limited'
-                    : 'Tire traction limited'}
-                </span>
-              </span>
-              <span className="list-row-value">
-                {metrics.maxLinearAccelInPerSec2.toFixed(1)} in/s&sup2;
-              </span>
-            </div>
-            <div className="list-row">
-              <span className="list-row-label">
                 <span>Motor Accel Ceiling</span>
-                <span className="list-row-sub">F_push &times; eff / mass</span>
+                <span className="list-row-sub">Push force &times; efficiency / mass</span>
               </span>
               <span className="list-row-value">
                 {metrics.motorLimitedAccelInPerSec2.toFixed(1)} in/s&sup2;

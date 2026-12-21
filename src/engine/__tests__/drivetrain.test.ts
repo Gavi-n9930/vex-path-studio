@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeDrivetrainMetrics } from '../drivetrain.ts';
-import { DRIVETRAIN_PRESETS, TEAM_29295C_DRIVETRAIN } from '../presets.ts';
+import { DEFAULT_DRIVETRAIN, DRIVETRAIN_PRESETS } from '../presets.ts';
 
 describe('computeDrivetrainMetrics', () => {
   it('matches vex-speed-calc for Simplified V5 200 RPM 3.25" 1:1 4M build', () => {
@@ -24,8 +24,8 @@ describe('computeDrivetrainMetrics', () => {
     expect(m.totalPushForceN).toBeCloseTo((4 * 1.05) / expectedRadiusM, 3);
   });
 
-  it('matches Team 29295C 600 RPM 36:60 (360 RPM) 3.25" 6M physical robot baseline', () => {
-    const m = computeDrivetrainMetrics(TEAM_29295C_DRIVETRAIN);
+  it('matches 600 RPM 36:60 (360 RPM) 3.25" 6M default baseline', () => {
+    const m = computeDrivetrainMetrics(DEFAULT_DRIVETRAIN);
     expect(m.gearRatio).toBeCloseTo(0.6, 5);
     expect(m.wheelRpm).toBeCloseTo(360, 5);
     expect(m.freeSpeedInPerSec).toBeCloseTo(360 * Math.PI * 3.25 / 60, 3);
@@ -46,7 +46,7 @@ describe('computeDrivetrainMetrics', () => {
 
   it('caps linear acceleration by traction when lateral friction is low', () => {
     const lowGrip = computeDrivetrainMetrics({
-      ...TEAM_29295C_DRIVETRAIN,
+      ...DEFAULT_DRIVETRAIN,
       lateralFrictionMu: 0.25,
     });
     expect(lowGrip.maxLinearAccelInPerSec2).toBeCloseTo(lowGrip.tractionLimitedAccelInPerSec2, 3);

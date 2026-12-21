@@ -1,7 +1,7 @@
 import type { DrivetrainConfig, DrivetrainPreset, Routine } from './types.ts';
 
-export const TEAM_29295C_DRIVETRAIN: DrivetrainConfig = {
-  robotName: 'Team 29295C',
+export const DEFAULT_DRIVETRAIN: DrivetrainConfig = {
+  robotName: 'V5 Competition Base',
   cartridgeRpm: 600,
   motorCount: 6,
   drivingTeeth: 36,
@@ -17,17 +17,17 @@ export const TEAM_29295C_DRIVETRAIN: DrivetrainConfig = {
 
 export const DRIVETRAIN_PRESETS: DrivetrainPreset[] = [
   {
-    id: '29295c-physical',
-    name: '29295C — Physical Robot (360 RPM 3.25" 6M)',
-    shortLabel: '29295C 360 RPM',
+    id: 'balanced-360-325',
+    name: '360 RPM 3.25" (6M Balanced)',
+    shortLabel: '360 RPM · 3.25"',
     description:
-      'Matches the Team 29295C robot build: 6-motor 600 RPM base geared 36:60 on 3.25" omni wheels, dual pneumatic reservoirs, and corner wall-ride rollers.',
-    config: TEAM_29295C_DRIVETRAIN,
+      'Balanced 6-motor 600 RPM drivetrain geared 36:60 on 3.25" omni wheels with strong pushing torque and responsive cornering.',
+    config: DEFAULT_DRIVETRAIN,
   },
   {
     id: 'meta-450-275',
     name: '450 RPM 2.75" (6M Meta)',
-    shortLabel: '450 RPM 2.75"',
+    shortLabel: '450 RPM · 2.75"',
     description:
       'High-acceleration competitive speed drive using 6 blue cartridges geared 36:48 on compact 2.75" omni wheels.',
     config: {
@@ -48,7 +48,7 @@ export const DRIVETRAIN_PRESETS: DrivetrainPreset[] = [
   {
     id: 'rush-600-275',
     name: '600 RPM 2.75" (6M Rush)',
-    shortLabel: '600 RPM 2.75"',
+    shortLabel: '600 RPM · 2.75"',
     description:
       'Direct-drive 600 RPM sprint drivetrain built for center-field autonomous rushes with reduced stall pushing force.',
     config: {
@@ -69,7 +69,7 @@ export const DRIVETRAIN_PRESETS: DrivetrainPreset[] = [
   {
     id: 'simplified-200-325',
     name: '200 RPM 3.25" (4M Simplified V5)',
-    shortLabel: '200 RPM 3.25"',
+    shortLabel: '200 RPM · 3.25"',
     description:
       'Direct match for the starter Simplified-V5-Templatee config.h (4 green cartridges, 1:1 ratio, 3.25" wheels, 12.0" track width).',
     config: {
@@ -91,8 +91,8 @@ export const DRIVETRAIN_PRESETS: DrivetrainPreset[] = [
 
 export const DEFAULT_ROUTINES: Routine[] = [
   {
-    id: '29295c-match-left',
-    name: '29295C Match Auton — Left',
+    id: 'match-auton-left',
+    name: 'Match Auton — Left',
     mode: 'match',
     alliance: 'blue',
     waypoints: [
@@ -164,8 +164,8 @@ export const DEFAULT_ROUTINES: Routine[] = [
     ],
   },
   {
-    id: '29295c-match-right',
-    name: '29295C Match Auton — Right',
+    id: 'match-auton-right',
+    name: 'Match Auton — Right',
     mode: 'match',
     alliance: 'red',
     waypoints: [

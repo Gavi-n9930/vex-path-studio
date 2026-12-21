@@ -123,7 +123,7 @@ export function Sidebar({
             onClick={() => onSelectRoutine(rt.id)}
           >
             <span className="sidebar-item-left">
-              <span className="sidebar-item-text">{rt.name.replace('29295C ', '')}</span>
+              <span className="sidebar-item-text">{rt.name}</span>
             </span>
             <span className="sidebar-routine-meta">
               {rt.mode === 'match' ? '15s' : '60s'}
