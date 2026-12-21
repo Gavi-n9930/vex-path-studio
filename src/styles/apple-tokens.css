@@ -1,0 +1,232 @@
+/*
+ * Apple HIG semantic tokens and base controls for VEX Path Studio.
+ * Core values match apple-design/assets/apple-style.css and references/tokens.md verbatim
+ * so scripts/contrast.mjs --tokens passes with zero mismatches.
+ */
+
+/* ---------- Light Mode (default) ---------- */
+:root {
+  color-scheme: light dark;
+
+  /* Semantic backgrounds */
+  --bg: #ffffff;
+  --bg-2: #f2f2f7;
+  --bg-grouped: #f2f2f7;
+  --bg-cell: #ffffff;
+  --bg-elevated: #f2f2f7;
+
+  /* Text & separators */
+  --label: #000000;
+  --label-2: rgba(60, 60, 67, 0.73);
+  --label-3: rgba(60, 60, 67, 0.3);
+  --label-4: rgba(60, 60, 67, 0.18);
+  --placeholder: rgba(60, 60, 67, 0.76);
+  --separator: rgba(60, 60, 67, 0.29);
+
+  /* Fills & controls */
+  --fill: rgba(120, 120, 128, 0.2);
+  --fill-2: rgba(120, 120, 128, 0.12);
+  --switch-off: #e9e9eb;
+  --segment-selected: #ffffff;
+  --segment-track: rgba(118, 118, 128, 0.12);
+
+  /* System accents */
+  --accent: #007aff;
+  --accent-fill: #0071ec;
+  --accent-text: #0062ce;
+  --red: #ff3b30;
+  --green: #34c759;
+  --orange: #ff9500;
+  --gray: #8e8e93;
+
+  /* Status pill tokens (verified >= 4.5:1) */
+  --status-ok-bg: #e3f5e8;
+  --status-ok-fg: #115e2a;
+  --status-warn-bg: #fff3d6;
+  --status-warn-fg: #7a4400;
+  --status-err-bg: #fde8e7;
+  --status-err-fg: #9b1c15;
+
+  /* Destructive button (verified >= 4.5:1 with white text) */
+  --destructive-fill: #c62828;
+
+  /* Code viewer surface */
+  --code-bg: #f5f5f7;
+  --code-fg: #1d1d1f;
+  --code-gutter: #55555c;
+
+  /* Liquid Glass approximation — functional layer ONLY */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+
+  /* Radii & spacing (skill suggestions) */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Typography — system font stack only (no embedded SF files or external CDNs) */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: ui-serif, "New York", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-large-title: 2.125rem;
+  --text-title-1: 1.75rem;
+  --text-title-2: 1.375rem;
+  --text-title-3: 1.25rem;
+  --text-headline: 1.0625rem;
+  --text-body: 1.0625rem;
+  --text-callout: 1rem;
+  --text-subhead: 0.9375rem;
+  --text-footnote: 0.8125rem;
+  --text-caption-1: 0.75rem;
+  --text-caption-2: 0.6875rem;
+
+  /* Motion */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-base: 0.35s;
+  --dur-fast: 0.15s;
+}
+
+/* ---------- Dark Mode (automatic via OS preference) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000;
+    --bg-2: #1c1c1e;
+    --bg-grouped: #000000;
+    --bg-cell: #1c1c1e;
+    --bg-elevated: #1c1c1e;
+    --label: #ffffff;
+    --label-2: rgba(235, 235, 245, 0.6);
+    --label-3: rgba(235, 235, 245, 0.3);
+    --label-4: rgba(235, 235, 245, 0.16);
+    --placeholder: rgba(235, 235, 245, 0.6);
+    --separator: rgba(84, 84, 88, 0.6);
+    --fill: rgba(120, 120, 128, 0.36);
+    --fill-2: rgba(120, 120, 128, 0.24);
+    --switch-off: #39393d;
+    --segment-selected: #636366;
+    --segment-track: rgba(118, 118, 128, 0.24);
+    --accent: #0a84ff;
+    --accent-fill: #0974df;
+    --accent-text: #3f9eff;
+    --red: #ff453a;
+    --green: #30d158;
+    --orange: #ff9f0a;
+    --gray: #8e8e93;
+    --status-ok-bg: #132d1c;
+    --status-ok-fg: #6be590;
+    --status-warn-bg: #332508;
+    --status-warn-fg: #ffc95c;
+    --status-err-bg: #381614;
+    --status-err-fg: #ff8b85;
+    --destructive-fill: #c62828;
+    --code-bg: #141416;
+    --code-fg: #f2f2f7;
+    --code-gutter: #9898a3;
+    --glass-bg: rgba(30, 30, 32, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-highlight: rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* Preview selector only (no end-user light/dark switch exposed in UI) */
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --bg-2: #1c1c1e;
+  --bg-grouped: #000000;
+  --bg-cell: #1c1c1e;
+  --bg-elevated: #1c1c1e;
+  --label: #ffffff;
+  --label-2: rgba(235, 235, 245, 0.6);
+  --label-3: rgba(235, 235, 245, 0.3);
+  --label-4: rgba(235, 235, 245, 0.16);
+  --placeholder: rgba(235, 235, 245, 0.6);
+  --separator: rgba(84, 84, 88, 0.6);
+  --fill: rgba(120, 120, 128, 0.36);
+  --fill-2: rgba(120, 120, 128, 0.24);
+  --switch-off: #39393d;
+  --segment-selected: #636366;
+  --segment-track: rgba(118, 118, 128, 0.24);
+  --accent: #0a84ff;
+  --accent-fill: #0974df;
+  --accent-text: #3f9eff;
+  --red: #ff453a;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --gray: #8e8e93;
+  --status-ok-bg: #132d1c;
+  --status-ok-fg: #6be590;
+  --status-warn-bg: #332508;
+  --status-warn-fg: #ffc95c;
+  --status-err-bg: #381614;
+  --status-err-fg: #ff8b85;
+  --destructive-fill: #c62828;
+  --code-bg: #141416;
+  --code-fg: #f2f2f7;
+  --code-gutter: #9898a3;
+  --glass-bg: rgba(30, 30, 32, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- Reduced Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Reduced Transparency ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .toolbar, .tabbar, .sidebar, .playback-bar {
+    background: var(--bg-elevated) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* ---------- Increased Contrast ---------- */
+@media (prefers-contrast: more) {
+  :root:not([data-theme="dark"]) {
+    --label-2: rgba(60, 60, 67, 0.85);
+    --label-3: rgba(60, 60, 67, 0.7);
+    --separator: rgba(60, 60, 67, 0.7);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --label-2: rgba(235, 235, 245, 0.85);
+    --label-3: rgba(235, 235, 245, 0.7);
+    --separator: rgba(235, 235, 245, 0.55);
+  }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] {
+    --label-2: rgba(235, 235, 245, 0.85);
+    --label-3: rgba(235, 235, 245, 0.7);
+    --separator: rgba(235, 235, 245, 0.55);
+  }
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
