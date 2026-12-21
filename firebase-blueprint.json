@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "RoutineDocument": {
+      "title": "Autonomous Routine",
+      "description": "Saved VEX V5 autonomous spline routine with computed trajectory metrics owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this routine.",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the autonomous routine.",
+          "maxLength": 100
+        },
+        "mode": {
+          "type": "string",
+          "description": "Competition mode: match (15s) or skills (60s).",
+          "pattern": "^(match|skills)$"
+        },
+        "alliance": {
+          "type": "string",
+          "description": "Alliance plate color: red or blue.",
+          "pattern": "^(red|blue)$"
+        },
+        "waypoints": {
+          "type": "array",
+          "description": "Ordered list of 2 to 40 field waypoints."
+        },
+        "totalTimeSec": {
+          "type": "number",
+          "description": "Computed estimated trajectory runtime in seconds."
+        },
+        "totalLengthIn": {
+          "type": "number",
+          "description": "Computed total arc length in inches."
+        },
+        "peakSpeedInPerSec": {
+          "type": "number",
+          "description": "Computed peak velocity magnitude in inches per second."
+        },
+        "createdAt": {
+          "type": "timestamp",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "mode",
+        "alliance",
+        "waypoints",
+        "totalTimeSec",
+        "totalLengthIn",
+        "peakSpeedInPerSec",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DrivetrainProfileDocument": {
+      "title": "Drivetrain Profile",
+      "description": "Saved VEX V5 drivetrain hardware configuration and derived physics limits owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "maxLength": 128
+        },
+        "robotName": {
+          "type": "string",
+          "description": "Robot or team display name.",
+          "maxLength": 80
+        },
+        "cartridgeRpm": {
+          "type": "number",
+          "description": "Motor cartridge RPM (100, 200, or 600)."
+        },
+        "motorCount": {
+          "type": "number",
+          "description": "Drive motor count (2, 4, 6, or 8)."
+        },
+        "drivingTeeth": {
+          "type": "number",
+          "description": "Driving gear tooth count."
+        },
+        "drivenTeeth": {
+          "type": "number",
+          "description": "Driven gear tooth count."
+        },
+        "wheelDiameterIn": {
+          "type": "number",
+          "description": "Wheel diameter in inches (2.75, 3.25, 4.0, or 4.125)."
+        },
+        "trackWidthIn": {
+          "type": "number",
+          "description": "Center-to-center track width in inches."
+        },
+        "robotLengthIn": {
+          "type": "number",
+          "description": "Robot chassis length in inches."
+        },
+        "robotWidthIn": {
+          "type": "number",
+          "description": "Robot chassis width in inches."
+        },
+        "robotMassLbs": {
+          "type": "number",
+          "description": "Robot mass in pounds."
+        },
+        "efficiency": {
+          "type": "number",
+          "description": "Load efficiency multiplier (0.4 to 1.0)."
+        },
+        "lateralFrictionMu": {
+          "type": "number",
+          "description": "Tire-on-foam coefficient of friction (0.2 to 1.6)."
+        },
+        "wheelRpm": {
+          "type": "number",
+          "description": "Computed effective wheel RPM."
+        },
+        "realisticSpeedInPerSec": {
+          "type": "number",
+          "description": "Computed realistic top speed in inches per second."
+        },
+        "createdAt": {
+          "type": "timestamp",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "robotName",
+        "cartridgeRpm",
+        "motorCount",
+        "drivingTeeth",
+        "drivenTeeth",
+        "wheelDiameterIn",
+        "trackWidthIn",
+        "robotLengthIn",
+        "robotWidthIn",
+        "robotMassLbs",
+        "efficiency",
+        "lateralFrictionMu",
+        "wheelRpm",
+        "realisticSpeedInPerSec",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/routines/{routineId}": {
+      "schema": "RoutineDocument",
+      "description": "Flat top-level collection storing per-user autonomous routines filtered by ownerId."
+    },
+    "/drivetrains/{profileId}": {
+      "schema": "DrivetrainProfileDocument",
+      "description": "Flat top-level collection storing each user's saved drivetrain profile (document ID equals owner UID)."
+    }
+  }
+}

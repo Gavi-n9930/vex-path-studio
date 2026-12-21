@@ -1,0 +1,182 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection /routines/{routineId}
+//   - ownerId: string (required, immutable, == request.auth.uid, size 1..128)
+//   - name: string (required, size 1..100)
+//   - mode: string (required, 'match' | 'skills')
+//   - alliance: string (required, 'red' | 'blue')
+//   - waypoints: list of maps (required, size 2..40)
+//   - totalTimeSec: number (required, 0..600)
+//   - totalLengthIn: number (required, 0..5000)
+//   - peakSpeedInPerSec: number (required, 0..500)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time on create/update)
+//
+// - Collection /drivetrains/{profileId} (document ID equals owner UID)
+//   - ownerId: string (required, immutable, == request.auth.uid, size 1..128)
+//   - robotName: string (required, size 1..80)
+//   - cartridgeRpm: number (required, 100 | 200 | 600)
+//   - motorCount: number (required, 2 | 4 | 6 | 8)
+//   - drivingTeeth: number (required, 12..84)
+//   - drivenTeeth: number (required, 12..84)
+//   - wheelDiameterIn: number (required, 2.75 | 3.25 | 4.0 | 4.125)
+//   - trackWidthIn: number (required, 4..24)
+//   - robotLengthIn: number (required, 6..24)
+//   - robotWidthIn: number (required, 6..24)
+//   - robotMassLbs: number (required, 3..40)
+//   - efficiency: number (required, 0.4..1.0)
+//   - lateralFrictionMu: number (required, 0.2..1.6)
+//   - wheelRpm: number (required, 1..2000)
+//   - realisticSpeedInPerSec: number (required, 0..500)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time on create/update)
+//
+// Access Matrix:
+// - /routines/{routineId} -> get/list/delete: owner only; create: authenticated user matching ownerId; update: owner only with immutable ownerId and createdAt.
+// - /drivetrains/{profileId} -> get/create/update/delete: authenticated user where profileId == request.auth.uid and ownerId == request.auth.uid; list: owner only.
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidWaypointMap(wp) {
+      return wp is map
+        && wp.keys().hasOnly([
+          'id', 'label', 'x', 'y', 'headingDeg',
+          'tangentIn', 'tangentOut', 'autoHeading',
+          'maxSpeedPct', 'reverse', 'stopHere'
+        ])
+        && wp.keys().hasAll([
+          'id', 'label', 'x', 'y', 'headingDeg',
+          'tangentIn', 'tangentOut', 'autoHeading',
+          'maxSpeedPct', 'reverse', 'stopHere'
+        ])
+        && wp.id is string && wp.id.size() >= 1 && wp.id.size() <= 64
+        && wp.label is string && wp.label.size() >= 1 && wp.label.size() <= 60
+        && wp.x is number && wp.x >= -72 && wp.x <= 72
+        && wp.y is number && wp.y >= -72 && wp.y <= 72
+        && wp.headingDeg is number && wp.headingDeg >= 0 && wp.headingDeg < 360
+        && wp.tangentIn is number && wp.tangentIn >= 1 && wp.tangentIn <= 60
+        && wp.tangentOut is number && wp.tangentOut >= 1 && wp.tangentOut <= 60
+        && wp.autoHeading is bool
+        && wp.maxSpeedPct is number && wp.maxSpeedPct >= 20 && wp.maxSpeedPct <= 100
+        && wp.reverse is bool
+        && wp.stopHere is bool;
+    }
+
+    function isValidRoutine(data) {
+      return hasRequiredFields([
+          'ownerId', 'name', 'mode', 'alliance', 'waypoints',
+          'totalTimeSec', 'totalLengthIn', 'peakSpeedInPerSec',
+          'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'name', 'mode', 'alliance', 'waypoints',
+          'totalTimeSec', 'totalLengthIn', 'peakSpeedInPerSec',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (data.mode == 'match' || data.mode == 'skills')
+        && (data.alliance == 'red' || data.alliance == 'blue')
+        && data.waypoints is list
+        && data.waypoints.size() >= 2 && data.waypoints.size() <= 40
+        && isValidWaypointMap(data.waypoints[0])
+        && isValidWaypointMap(data.waypoints[data.waypoints.size() - 1])
+        && data.totalTimeSec is number && data.totalTimeSec >= 0 && data.totalTimeSec <= 600
+        && data.totalLengthIn is number && data.totalLengthIn >= 0 && data.totalLengthIn <= 5000
+        && data.peakSpeedInPerSec is number && data.peakSpeedInPerSec >= 0 && data.peakSpeedInPerSec <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDrivetrain(data) {
+      return hasRequiredFields([
+          'ownerId', 'robotName', 'cartridgeRpm', 'motorCount',
+          'drivingTeeth', 'drivenTeeth', 'wheelDiameterIn', 'trackWidthIn',
+          'robotLengthIn', 'robotWidthIn', 'robotMassLbs', 'efficiency',
+          'lateralFrictionMu', 'wheelRpm', 'realisticSpeedInPerSec',
+          'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'robotName', 'cartridgeRpm', 'motorCount',
+          'drivingTeeth', 'drivenTeeth', 'wheelDiameterIn', 'trackWidthIn',
+          'robotLengthIn', 'robotWidthIn', 'robotMassLbs', 'efficiency',
+          'lateralFrictionMu', 'wheelRpm', 'realisticSpeedInPerSec',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.robotName is string && data.robotName.size() >= 1 && data.robotName.size() <= 80
+        && (data.cartridgeRpm == 100 || data.cartridgeRpm == 200 || data.cartridgeRpm == 600)
+        && (data.motorCount == 2 || data.motorCount == 4 || data.motorCount == 6 || data.motorCount == 8)
+        && data.drivingTeeth is number && data.drivingTeeth >= 12 && data.drivingTeeth <= 84
+        && data.drivenTeeth is number && data.drivenTeeth >= 12 && data.drivenTeeth <= 84
+        && (data.wheelDiameterIn == 2.75 || data.wheelDiameterIn == 3.25 || data.wheelDiameterIn == 4.0 || data.wheelDiameterIn == 4.125)
+        && data.trackWidthIn is number && data.trackWidthIn >= 4 && data.trackWidthIn <= 24
+        && data.robotLengthIn is number && data.robotLengthIn >= 6 && data.robotLengthIn <= 24
+        && data.robotWidthIn is number && data.robotWidthIn >= 6 && data.robotWidthIn <= 24
+        && data.robotMassLbs is number && data.robotMassLbs >= 3 && data.robotMassLbs <= 40
+        && data.efficiency is number && data.efficiency >= 0.4 && data.efficiency <= 1.0
+        && data.lateralFrictionMu is number && data.lateralFrictionMu >= 0.2 && data.lateralFrictionMu <= 1.6
+        && data.wheelRpm is number && data.wheelRpm >= 1 && data.wheelRpm <= 2000
+        && data.realisticSpeedInPerSec is number && data.realisticSpeedInPerSec >= 0 && data.realisticSpeedInPerSec <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /routines/{routineId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidRoutine(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidRoutine(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /drivetrains/{profileId} {
+      allow get: if isOwner(profileId);
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(profileId)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidDrivetrain(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(profileId)
+        && resource.data.ownerId == request.auth.uid
+        && isValidDrivetrain(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(profileId) && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

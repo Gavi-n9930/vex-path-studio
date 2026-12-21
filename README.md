@@ -1,6 +1,8 @@
 # VEX Path Studio
 
-An interactive **VEX V5 autonomous spline path planner**, **drivetrain physics engine**, **kinematic velocity profiler**, **live robot simulator**, and **C++ code generator** — built for **Team 29295C** and designed according to **Apple's Human Interface Guidelines (HIG)**.
+**Live App:** [https://vex-path-studio-740863493559.us-east1.run.app](https://vex-path-studio-740863493559.us-east1.run.app)
+
+An interactive **VEX V5 autonomous spline path planner**, **drivetrain physics engine**, **kinematic velocity profiler**, **live robot simulator**, and **C++ code generator** — built for **Team 29295C** and designed according to **Apple's Human Interface Guidelines (HIG)**. Optional **Google Sign-In** syncs saved routines and drivetrain profiles per user.
 
 Connects directly to two earlier repositories on this profile:
 - [`vex-speed-calc`](https://github.com/Gavi-n9930/vex-speed-calc) — shares the exact V5 11W Smart Motor speed, stall torque (`210 / RPM`), and combined pushing-force equations, extended with mass- and traction-bounded acceleration limits.
@@ -26,7 +28,7 @@ The default drivetrain preset and top-down field simulator sprite are modeled di
 - **Drivetrain Physics Workbench** — Live presets (`29295C Physical Robot`, `450 RPM 2.75" Meta`, `600 RPM 2.75" Rush`, `200 RPM 3.25" Simplified V5`) with real-time recalculation of wheel RPM, free/realistic speed, stall torque, pushing force, and acceleration ceilings.
 - **Synchronized Telemetry Charts** — Interactive SVG charts for Center/Left/Right wheel velocity vs. time, curvature & centripetal load (`g`) vs. distance, and acceleration & heading vs. time, plus a collapsible data table and CSV export.
 - **Multi-Format Code & Project Export** — Generates `Simplified-V5-Templatee` C++, PROS **LemLib** Pure Pursuit (`ASSET` + `.txt` rows), **JAR-Template / VEXcode**, and schema-validated **JSON** project import/export.
-- **Full History & Persistence** — Bounded Undo/Redo stack (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`), `localStorage` autosave, and non-destructive reset confirmation modal.
+- **Full History & Cloud Sync** — Bounded Undo/Redo stack (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`), optional Google Sign-In saving owner-scoped routines and drivetrain profiles in Firestore Enterprise, and a non-destructive reset confirmation modal.
 
 ---
 
@@ -54,7 +56,12 @@ All core robotics modules live under `src/engine/` with zero DOM dependencies:
 ## Architecture
 
 ```text
+server.js                       # Node.js static server for Cloud Run (SPA fallback + /healthz)
+firestore.rules                 # Owner-only Firestore security rules (independently audited 4/5)
+firebase-blueprint.json         # Data schema blueprint for /routines and /drivetrains
 src/
+├── firebase.ts                 # Firebase Auth (Google Sign-In) & named Firestore DB client
+├── services/cloudStore.ts      # Owner-scoped routine & drivetrain persistence
 ├── assets/robot-29295c.jpg     # Bundled Team 29295C photo for Physical Twin card
 ├── engine/                     # Pure TypeScript robotics kernel (zero DOM deps)
 │   ├── types.ts                # Domain types & telemetry contracts

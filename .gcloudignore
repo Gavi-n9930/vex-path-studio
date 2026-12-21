@@ -1,0 +1,9 @@
+.git/
+.github/
+.env
+.env.*
+.cache/
+node_modules/.cache/
+src/engine/__tests__/
+*.log
+.DS_Store

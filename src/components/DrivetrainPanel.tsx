@@ -13,6 +13,8 @@ interface DrivetrainPanelProps {
   metrics: DrivetrainMetrics;
   onChange: (next: DrivetrainConfig) => void;
   onRequestReset: () => void;
+  onSave: () => void;
+  isSaving: boolean;
 }
 
 const GEAR_CHIPS: { label: string; driving: number; driven: number }[] = [
@@ -27,6 +29,8 @@ export function DrivetrainPanel({
   metrics,
   onChange,
   onRequestReset,
+  onSave,
+  isSaving,
 }: DrivetrainPanelProps) {
   const update = <K extends keyof DrivetrainConfig>(key: K, value: DrivetrainConfig[K]) => {
     onChange({ ...config, [key]: value });
@@ -90,14 +94,25 @@ export function DrivetrainPanel({
         <section aria-label="Drivetrain hardware configuration">
           <div className="section-header">
             <h2 className="section-title">Hardware Configuration</h2>
-            <button
-              id="btn-reset-defaults"
-              type="button"
-              className="btn btn--plain btn--sm"
-              onClick={onRequestReset}
-            >
-              Reset Defaults
-            </button>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <button
+                id="btn-save-drivetrain"
+                type="button"
+                className="btn btn--tinted btn--sm"
+                disabled={isSaving}
+                onClick={onSave}
+              >
+                {isSaving ? 'Saving…' : 'Save Drivetrain'}
+              </button>
+              <button
+                id="btn-reset-defaults"
+                type="button"
+                className="btn btn--plain btn--sm"
+                onClick={onRequestReset}
+              >
+                Reset
+              </button>
+            </div>
           </div>
 
           <div className="grouped-list">

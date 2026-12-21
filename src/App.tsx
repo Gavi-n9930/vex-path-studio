@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { DrivetrainPanel } from './components/DrivetrainPanel.tsx';
 import { ExportPanel } from './components/ExportPanel.tsx';
 import { FieldCanvas } from './components/FieldCanvas.tsx';
-import { PlusIcon, RedoIcon, UndoIcon } from './components/Icons.tsx';
+import { CheckCircleIcon, PlusIcon, RedoIcon, UndoIcon, WarningIcon } from './components/Icons.tsx';
 import { Sidebar, type NavTab } from './components/Sidebar.tsx';
 import { TabBar } from './components/TabBar.tsx';
 import { TelemetryCharts } from './components/TelemetryCharts.tsx';
@@ -25,49 +26,28 @@ import type {
   Routine,
   Waypoint,
 } from './engine/types.ts';
+import { auth, signInWithGoogle, signOutUser } from './firebase.ts';
+import {
+  deleteUserRoutine,
+  saveUserDrivetrain,
+  saveUserRoutine,
+  subscribeUserDrivetrain,
+  subscribeUserRoutines,
+  type SavedRoutineRecord,
+} from './services/cloudStore.ts';
 import { useHistory } from './hooks/useHistory.ts';
 import { usePlayback } from './hooks/usePlayback.ts';
 
-const STORAGE_KEY = 'vex-path-studio-v1';
-
-interface PersistedState {
+interface WorkspaceState {
   routines: Routine[];
   activeRoutineId: string;
   drivetrain: DrivetrainConfig;
 }
 
-function loadPersistedState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return {
-        routines: DEFAULT_ROUTINES,
-        activeRoutineId: DEFAULT_ROUTINES[0].id,
-        drivetrain: TEAM_29295C_DRIVETRAIN,
-      };
-    }
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    if (
-      Array.isArray(parsed.routines) &&
-      parsed.routines.length > 0 &&
-      typeof parsed.activeRoutineId === 'string' &&
-      parsed.drivetrain &&
-      typeof parsed.drivetrain.robotName === 'string'
-    ) {
-      return {
-        routines: parsed.routines,
-        activeRoutineId: parsed.activeRoutineId,
-        drivetrain: parsed.drivetrain,
-      };
-    }
-  } catch {
-    // Fallback cleanly to defaults if storage is unavailable or corrupted
-  }
-  return {
-    routines: DEFAULT_ROUTINES,
-    activeRoutineId: DEFAULT_ROUTINES[0].id,
-    drivetrain: TEAM_29295C_DRIVETRAIN,
-  };
+interface NoticeBanner {
+  kind: 'ok' | 'err';
+  text: string;
+  externalSignInUrl?: string;
 }
 
 function makeWaypointId() {
@@ -75,17 +55,28 @@ function makeWaypointId() {
 }
 
 export default function App() {
-  const initial = useMemo(() => loadPersistedState(), []);
   const [activeTab, setActiveTab] = useState<NavTab>('planner');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [addMode, setAddMode] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
-  const history = useHistory<PersistedState>(initial);
+  const [user, setUser] = useState<User | null>(null);
+  const [savedRoutines, setSavedRoutines] = useState<SavedRoutineRecord[]>([]);
+  const [isSavingRoutine, setIsSavingRoutine] = useState(false);
+  const [isSavingDrivetrain, setIsSavingDrivetrain] = useState(false);
+  const [notice, setNotice] = useState<NoticeBanner | null>(null);
+
+  const history = useHistory<WorkspaceState>({
+    routines: DEFAULT_ROUTINES,
+    activeRoutineId: DEFAULT_ROUTINES[0].id,
+    drivetrain: TEAM_29295C_DRIVETRAIN,
+  });
   const { routines, activeRoutineId, drivetrain } = history.state;
 
   const activeRoutine =
-    routines.find((r) => r.id === activeRoutineId) ?? routines[0];
+    routines.find((r) => r.id === activeRoutineId) ??
+    savedRoutines.find((r) => r.id === activeRoutineId) ??
+    routines[0];
 
   const [selectedWaypointId, setSelectedWaypointId] = useState<string | null>(
     activeRoutine?.waypoints[0]?.id ?? null,
@@ -100,14 +91,50 @@ export default function App() {
   });
   const [copied, setCopied] = useState(false);
 
-  // Persist changes to localStorage
+  // Gate all Firestore listeners inside onAuthStateChanged so unauthenticated loads never query Firestore
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(history.state));
-    } catch {
-      // Ignore quota errors gracefully
-    }
-  }, [history.state]);
+    let unsubRoutines: (() => void) | null = null;
+    let unsubDrivetrain: (() => void) | null = null;
+
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      unsubRoutines?.();
+      unsubRoutines = null;
+      unsubDrivetrain?.();
+      unsubDrivetrain = null;
+
+      setUser(currentUser);
+      if (!currentUser) {
+        setSavedRoutines([]);
+        return;
+      }
+
+      unsubRoutines = subscribeUserRoutines(
+        currentUser.uid,
+        (records) => {
+          setSavedRoutines(records);
+        },
+        (errMsg) => setNotice({ kind: 'err', text: errMsg }),
+      );
+
+      unsubDrivetrain = subscribeUserDrivetrain(
+        currentUser.uid,
+        (savedConfig) => {
+          if (savedConfig) {
+            history.set((prev) => ({ ...prev, drivetrain: savedConfig }), false);
+          }
+        },
+        (errMsg) => setNotice({ kind: 'err', text: errMsg }),
+      );
+    });
+
+    return () => {
+      unsubAuth();
+      unsubRoutines?.();
+      unsubDrivetrain?.();
+    };
+    // history.set is stable across renders
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Derived drivetrain physics & 3-pass trajectory
   const drivetrainMetrics = useMemo(
@@ -121,35 +148,178 @@ export default function App() {
 
   const playback = usePlayback(trajectory.totalTimeSec);
 
-  // Ensure selectedWaypointId stays valid when switching routines
   useEffect(() => {
     if (!activeRoutine.waypoints.some((w) => w.id === selectedWaypointId)) {
       setSelectedWaypointId(activeRoutine.waypoints[0]?.id ?? null);
     }
   }, [activeRoutine, selectedWaypointId]);
 
+  const updateActiveRoutine = useCallback(
+    (updater: (rt: Routine) => Routine, recordHistory = true) => {
+      history.set((prev) => {
+        const inExamples = prev.routines.some((r) => r.id === prev.activeRoutineId);
+        if (inExamples) {
+          return {
+            ...prev,
+            routines: prev.routines.map((rt) =>
+              rt.id === prev.activeRoutineId ? updater(rt) : rt,
+            ),
+          };
+        }
+        const saved = savedRoutines.find((r) => r.id === prev.activeRoutineId);
+        if (saved) {
+          const updatedCopy = updater({
+            id: saved.id,
+            name: saved.name,
+            mode: saved.mode,
+            alliance: saved.alliance,
+            waypoints: saved.waypoints,
+          });
+          return {
+            ...prev,
+            routines: [...prev.routines, updatedCopy],
+          };
+        }
+        return prev;
+      }, recordHistory);
+    },
+    [history, savedRoutines],
+  );
+
   const updateActiveWaypoints = useCallback(
     (updater: (wps: Waypoint[]) => Waypoint[], recordHistory = true) => {
-      history.set(
-        (prev) => ({
-          ...prev,
-          routines: prev.routines.map((rt) =>
-            rt.id === prev.activeRoutineId
-              ? { ...rt, waypoints: updater(rt.waypoints) }
-              : rt,
-          ),
-        }),
+      updateActiveRoutine(
+        (rt) => ({ ...rt, waypoints: updater(rt.waypoints) }),
         recordHistory,
       );
     },
-    [history],
+    [updateActiveRoutine],
   );
+
+  const ensureSignedIn = useCallback(async (): Promise<User | null> => {
+    if (auth.currentUser) return auth.currentUser;
+    const result = await signInWithGoogle();
+    if (result.redirecting) return null;
+    if (result.error) {
+      setNotice({
+        kind: 'err',
+        text: result.error,
+        externalSignInUrl: result.needsExternalBrowser ? window.location.href : undefined,
+      });
+      return null;
+    }
+    return result.user;
+  }, []);
+
+  const handleSignIn = useCallback(async () => {
+    setNotice(null);
+    const signedIn = await ensureSignedIn();
+    if (signedIn) {
+      setNotice({
+        kind: 'ok',
+        text: `Signed in as ${signedIn.displayName || signedIn.email || 'Google user'}.`,
+      });
+    }
+  }, [ensureSignedIn]);
+
+  const handleSignOut = useCallback(async () => {
+    await signOutUser();
+    setNotice({ kind: 'ok', text: 'Signed out.' });
+  }, []);
+
+  const handleSaveRoutine = useCallback(async () => {
+    setNotice(null);
+    const signedIn = await ensureSignedIn();
+    if (!signedIn) return;
+    setIsSavingRoutine(true);
+    try {
+      const candidateId = activeRoutine.id.startsWith(`${signedIn.uid}-`)
+        ? activeRoutine.id
+        : `${signedIn.uid}-${activeRoutine.id}`;
+      const isExisting = savedRoutines.some(
+        (r) => r.id === activeRoutine.id || r.id === candidateId,
+      );
+      const savedId = await saveUserRoutine(
+        signedIn.uid,
+        activeRoutine,
+        trajectory,
+        isExisting,
+      );
+      history.set((prev) => ({ ...prev, activeRoutineId: savedId }), false);
+      setNotice({ kind: 'ok', text: `Saved "${activeRoutine.name}" to your account.` });
+    } catch (err) {
+      setNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Unable to save routine.',
+      });
+    } finally {
+      setIsSavingRoutine(false);
+    }
+  }, [activeRoutine, ensureSignedIn, history, savedRoutines, trajectory]);
+
+  const handleDeleteSavedRoutine = useCallback(
+    async (docId: string) => {
+      setNotice(null);
+      try {
+        await deleteUserRoutine(docId);
+        if (activeRoutineId === docId) {
+          history.set((prev) => ({ ...prev, activeRoutineId: DEFAULT_ROUTINES[0].id }), false);
+        }
+        setNotice({ kind: 'ok', text: 'Removed saved routine.' });
+      } catch (err) {
+        setNotice({
+          kind: 'err',
+          text: err instanceof Error ? err.message : 'Unable to delete routine.',
+        });
+      }
+    },
+    [activeRoutineId, history],
+  );
+
+  const handleSaveDrivetrain = useCallback(async () => {
+    setNotice(null);
+    const signedIn = await ensureSignedIn();
+    if (!signedIn) return;
+    setIsSavingDrivetrain(true);
+    try {
+      await saveUserDrivetrain(signedIn.uid, drivetrain, drivetrainMetrics);
+      setNotice({ kind: 'ok', text: `Saved "${drivetrain.robotName}" drivetrain profile.` });
+    } catch (err) {
+      setNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Unable to save drivetrain profile.',
+      });
+    } finally {
+      setIsSavingDrivetrain(false);
+    }
+  }, [drivetrain, drivetrainMetrics, ensureSignedIn]);
 
   const handleSelectRoutine = useCallback(
     (id: string) => {
-      history.set((prev) => ({ ...prev, activeRoutineId: id }), false);
+      const savedTarget = savedRoutines.find((r) => r.id === id);
+      history.set((prev) => {
+        const exists = prev.routines.some((r) => r.id === id);
+        return {
+          ...prev,
+          routines:
+            savedTarget && !exists
+              ? [
+                  ...prev.routines,
+                  {
+                    id: savedTarget.id,
+                    name: savedTarget.name,
+                    mode: savedTarget.mode,
+                    alliance: savedTarget.alliance,
+                    waypoints: savedTarget.waypoints,
+                  },
+                ]
+              : prev.routines,
+          activeRoutineId: id,
+        };
+      }, false);
       playback.reset();
-      const target = routines.find((r) => r.id === id);
+      const target =
+        routines.find((r) => r.id === id) ?? savedTarget;
       if (target) {
         setSelectedWaypointId(target.waypoints[0]?.id ?? null);
         setExportOptions((opts) => ({
@@ -163,7 +333,7 @@ export default function App() {
       }
       setActiveTab('planner');
     },
-    [history, playback, routines],
+    [history, playback, routines, savedRoutines],
   );
 
   const handleMoveWaypoint = useCallback(
@@ -314,6 +484,7 @@ export default function App() {
     setSelectedWaypointId(DEFAULT_ROUTINES[0].waypoints[0].id);
     playback.reset();
     setConfirmResetOpen(false);
+    setNotice({ kind: 'ok', text: 'Reset workspace to Team 29295C defaults.' });
   }, [history, playback]);
 
   const exportText = useMemo(() => {
@@ -335,7 +506,6 @@ export default function App() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Fallback for restricted clipboard contexts
       const ta = document.createElement('textarea');
       ta.value = exportText;
       document.body.appendChild(ta);
@@ -347,7 +517,6 @@ export default function App() {
     }
   }, [exportText]);
 
-  // Global keyboard shortcuts (Undo/Redo + Spacebar Play/Pause outside text fields)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -376,16 +545,28 @@ export default function App() {
   }, [history, playback, activeTab]);
 
   const routineSlug = activeRoutine.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const allPickerRoutines = useMemo(
+    () => [
+      ...DEFAULT_ROUTINES,
+      ...savedRoutines.filter((sr) => !DEFAULT_ROUTINES.some((dr) => dr.id === sr.id)),
+    ],
+    [savedRoutines],
+  );
 
   return (
     <div className={`app-shell ${sidebarOpen ? '' : 'app-shell--sidebar-hidden'}`}>
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        routines={routines}
+        routines={DEFAULT_ROUTINES}
+        savedRoutines={savedRoutines}
         activeRoutineId={activeRoutine.id}
         onSelectRoutine={handleSelectRoutine}
+        onDeleteSavedRoutine={handleDeleteSavedRoutine}
         robotName={drivetrain.robotName}
+        user={user}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
       />
 
       <div className="main-column">
@@ -405,6 +586,38 @@ export default function App() {
         />
 
         <main className="content-area">
+          {notice && (
+            <div
+              className={`inline-banner ${notice.kind === 'ok' ? 'inline-banner--ok' : 'inline-banner--err'} app-notice`}
+              role={notice.kind === 'err' ? 'alert' : 'status'}
+            >
+              {notice.kind === 'ok' ? (
+                <CheckCircleIcon width={15} height={15} />
+              ) : (
+                <WarningIcon width={15} height={15} />
+              )}
+              <span style={{ flex: 1 }}>{notice.text}</span>
+              {notice.externalSignInUrl && (
+                <a
+                  href={notice.externalSignInUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="notice-link"
+                >
+                  Open in Browser to Sign In
+                </a>
+              )}
+              <button
+                type="button"
+                className="notice-dismiss"
+                aria-label="Dismiss notification"
+                onClick={() => setNotice(null)}
+              >
+                &times;
+              </button>
+            </div>
+          )}
+
           {activeTab === 'planner' && (
             <>
               <div className="routine-picker-mobile">
@@ -417,12 +630,19 @@ export default function App() {
                   value={activeRoutine.id}
                   onChange={(e) => handleSelectRoutine(e.target.value)}
                 >
-                  {routines.map((rt) => (
+                  {allPickerRoutines.map((rt) => (
                     <option key={rt.id} value={rt.id}>
                       {rt.name} ({rt.mode === 'match' ? '15s' : '60s'})
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  className="btn btn--neutral btn--sm"
+                  onClick={user ? handleSignOut : handleSignIn}
+                >
+                  {user ? 'Sign Out' : 'Sign In'}
+                </button>
               </div>
 
               <div className="mobile-planner-actions">
@@ -479,6 +699,13 @@ export default function App() {
                 />
 
                 <WaypointInspector
+                  routineName={activeRoutine.name}
+                  onRenameRoutine={(name) =>
+                    updateActiveRoutine((rt) => ({ ...rt, name }), false)
+                  }
+                  onSaveRoutine={handleSaveRoutine}
+                  isSaving={isSavingRoutine}
+                  isSignedIn={Boolean(user)}
                   waypoints={activeRoutine.waypoints}
                   selectedWaypointId={selectedWaypointId}
                   trajectory={trajectory}
@@ -500,6 +727,8 @@ export default function App() {
               metrics={drivetrainMetrics}
               onChange={handleDrivetrainChange}
               onRequestReset={() => setConfirmResetOpen(true)}
+              onSave={handleSaveDrivetrain}
+              isSaving={isSavingDrivetrain}
             />
           )}
 
@@ -539,8 +768,8 @@ export default function App() {
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
             <h2 id="reset-dialog-title">Reset to Team 29295C Defaults?</h2>
             <p>
-              This restores the default Team 29295C drivetrain specification and all four sample
-              autonomous routines. Local edits will be replaced.
+              This restores the default Team 29295C drivetrain specification and sample autonomous
+              routines in your current view. Saved routines in your account are not deleted.
             </p>
             <div className="modal-actions">
               <button

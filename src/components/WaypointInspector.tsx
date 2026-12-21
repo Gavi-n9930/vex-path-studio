@@ -2,6 +2,11 @@ import { CopyIcon, PlusIcon, TrashIcon } from './Icons.tsx';
 import type { TrajectoryResult, Waypoint } from '../engine/types.ts';
 
 interface WaypointInspectorProps {
+  routineName: string;
+  onRenameRoutine: (name: string) => void;
+  onSaveRoutine: () => void;
+  isSaving: boolean;
+  isSignedIn: boolean;
   waypoints: Waypoint[];
   selectedWaypointId: string | null;
   trajectory: TrajectoryResult;
@@ -15,6 +20,11 @@ interface WaypointInspectorProps {
 }
 
 export function WaypointInspector({
+  routineName,
+  onRenameRoutine,
+  onSaveRoutine,
+  isSaving,
+  isSignedIn,
   waypoints,
   selectedWaypointId,
   trajectory,
@@ -53,6 +63,27 @@ export function WaypointInspector({
           <span className="list-row-sub tabular">
             {trajectory.drivetrainMetrics.wheelRpm.toFixed(0)} RPM
           </span>
+        </div>
+
+        <div className="save-routine-bar">
+          <input
+            id="routine-name-input"
+            type="text"
+            className="field-input"
+            aria-label="Routine name"
+            maxLength={100}
+            value={routineName}
+            onChange={(e) => onRenameRoutine(e.target.value)}
+          />
+          <button
+            id="btn-save-routine"
+            type="button"
+            className="btn btn--tinted btn--sm"
+            disabled={isSaving}
+            onClick={onSaveRoutine}
+          >
+            {isSaving ? 'Saving…' : isSignedIn ? 'Save Routine' : 'Save'}
+          </button>
         </div>
 
         <div className="kpi-grid">
