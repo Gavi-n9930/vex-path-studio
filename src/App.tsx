@@ -3,11 +3,18 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { DrivetrainPanel } from './components/DrivetrainPanel.tsx';
 import { ExportPanel } from './components/ExportPanel.tsx';
 import { FieldCanvas } from './components/FieldCanvas.tsx';
-import { CheckCircleIcon, PlusIcon, RedoIcon, UndoIcon, WarningIcon } from './components/Icons.tsx';
+import {
+  CheckCircleIcon,
+  CursorMoveIcon,
+  PencilIcon,
+  RedoIcon,
+  UndoIcon,
+  WarningIcon,
+} from './components/Icons.tsx';
 import { Sidebar, type NavTab } from './components/Sidebar.tsx';
 import { TabBar } from './components/TabBar.tsx';
 import { TelemetryCharts } from './components/TelemetryCharts.tsx';
-import { Toolbar } from './components/Toolbar.tsx';
+import { Toolbar, type CanvasTool } from './components/Toolbar.tsx';
 import { WaypointInspector } from './components/WaypointInspector.tsx';
 import { computeDrivetrainMetrics } from './engine/drivetrain.ts';
 import {
@@ -18,6 +25,7 @@ import {
 } from './engine/exporter.ts';
 import { DEFAULT_DRIVETRAIN, DEFAULT_ROUTINES } from './engine/presets.ts';
 import { generateTrajectory } from './engine/profiler.ts';
+import { normalizeHeadingDeg, vecToCompassDeg } from './engine/spline.ts';
 import type {
   DrivetrainConfig,
   ExportFormat,
@@ -57,7 +65,7 @@ function makeWaypointId() {
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('planner');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [addMode, setAddMode] = useState(false);
+  const [canvasTool, setCanvasTool] = useState<CanvasTool>('draw');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const [user, setUser] = useState<User | null>(null);
@@ -395,6 +403,84 @@ export default function App() {
     [activeRoutine.waypoints.length, updateActiveWaypoints],
   );
 
+  const handleCommitDrawnPath = useCallback(
+    (newWaypoints: Waypoint[], mode: 'replace' | 'extend') => {
+      if (newWaypoints.length === 0) return;
+      if (mode === 'replace') {
+        const capped = newWaypoints.slice(0, 40);
+        updateActiveWaypoints(() => capped, true);
+        setSelectedWaypointId(capped[0].id);
+        playback.reset();
+        return;
+      }
+
+      let selectedId: string | null = null;
+      updateActiveWaypoints((wps) => {
+        const remaining = Math.max(0, 40 - wps.length);
+        if (remaining === 0) return wps;
+        const toAppend = newWaypoints.slice(0, remaining);
+        if (toAppend.length === 0) return wps;
+        const updated = wps.slice();
+        const prevLast = updated[updated.length - 1];
+        const firstNew = toAppend[0];
+        if (prevLast && Math.hypot(firstNew.x - prevLast.x, firstNew.y - prevLast.y) > 0.1) {
+          const h = normalizeHeadingDeg(vecToCompassDeg(firstNew.x - prevLast.x, firstNew.y - prevLast.y));
+          updated[updated.length - 1] = {
+            ...prevLast,
+            headingDeg: h >= 359.999 ? 0 : Math.round(h * 10) / 10,
+            tangentOut: 1,
+            autoHeading: false,
+            stopHere: true,
+          };
+        }
+        selectedId = toAppend[toAppend.length - 1].id;
+        return [...updated, ...toAppend];
+      }, true);
+      if (selectedId) {
+        setSelectedWaypointId(selectedId);
+      }
+    },
+    [playback, updateActiveWaypoints],
+  );
+
+  const handleAppendSnappedPoint = useCallback(
+    (x: number, y: number, headingDeg: number) => {
+      const safeH = normalizeHeadingDeg(headingDeg);
+      const cleanH = safeH >= 359.999 ? 0 : Math.round(safeH * 10) / 10;
+      const id = makeWaypointId();
+      updateActiveWaypoints((wps) => {
+        if (wps.length >= 40) return wps;
+        const updated = wps.slice();
+        const prevLast = updated[updated.length - 1];
+        if (prevLast) {
+          updated[updated.length - 1] = {
+            ...prevLast,
+            headingDeg: cleanH,
+            tangentOut: 1,
+            autoHeading: false,
+            stopHere: true,
+          };
+        }
+        const newWp: Waypoint = {
+          id,
+          label: `Point ${updated.length + 1}`,
+          x: Math.round(x * 10) / 10,
+          y: Math.round(y * 10) / 10,
+          headingDeg: cleanH,
+          tangentIn: 1,
+          tangentOut: 1,
+          autoHeading: false,
+          maxSpeedPct: 90,
+          reverse: false,
+          stopHere: true,
+        };
+        return [...updated, newWp];
+      }, true);
+      setSelectedWaypointId(id);
+    },
+    [updateActiveWaypoints],
+  );
+
   const handleAppendWaypoint = useCallback(() => {
     const last = activeRoutine.waypoints[activeRoutine.waypoints.length - 1];
     const x = Math.max(-64, Math.min(64, (last?.x ?? 0) + (last && last.x > 40 ? -16 : 16)));
@@ -578,8 +664,8 @@ export default function App() {
           canRedo={history.canRedo}
           onUndo={history.undo}
           onRedo={history.redo}
-          addMode={addMode}
-          onToggleAddMode={() => setAddMode((v) => !v)}
+          canvasTool={canvasTool}
+          onChangeCanvasTool={setCanvasTool}
           onOpenExport={() => setActiveTab('export')}
           onCopyExport={handleCopyExport}
           copied={copied}
@@ -623,7 +709,7 @@ export default function App() {
               <div className="view-header">
                 <h1 className="t-large-title">Path Planner</h1>
                 <p className="view-subtitle">
-                  Drag waypoints or tangent handles across the 12&times;12 ft field to shape smooth autonomous curves and check match timing.
+                  Draw paths directly on the VEX V5 Override field with automatic straight, 45&deg;, and 90&deg; line detection, or switch to Edit to adjust waypoints.
                 </p>
               </div>
 
@@ -671,15 +757,26 @@ export default function App() {
                   <RedoIcon width={15} height={15} />
                   <span>Redo</span>
                 </button>
-                <button
-                  type="button"
-                  className={`btn btn--sm ${addMode ? 'btn--active-mode' : 'btn--tinted'}`}
-                  aria-pressed={addMode}
-                  onClick={() => setAddMode((v) => !v)}
-                >
-                  <PlusIcon width={15} height={15} />
-                  <span>{addMode ? 'Tap Field' : 'Add Point'}</span>
-                </button>
+                <div className="segmented segmented--toolbar" role="group" aria-label="Canvas tool">
+                  <button
+                    id="btn-tool-draw-mobile"
+                    type="button"
+                    aria-pressed={canvasTool === 'draw'}
+                    onClick={() => setCanvasTool('draw')}
+                  >
+                    <PencilIcon width={13} height={13} />
+                    <span>Draw</span>
+                  </button>
+                  <button
+                    id="btn-tool-edit-mobile"
+                    type="button"
+                    aria-pressed={canvasTool === 'edit'}
+                    onClick={() => setCanvasTool('edit')}
+                  >
+                    <CursorMoveIcon width={13} height={13} />
+                    <span>Edit</span>
+                  </button>
+                </div>
               </div>
 
               <div className="planner-layout">
@@ -689,9 +786,9 @@ export default function App() {
                   onSelectWaypoint={setSelectedWaypointId}
                   onMoveWaypoint={handleMoveWaypoint}
                   onMoveHandle={handleMoveHandle}
-                  onAddWaypoint={handleAddWaypointAt}
-                  addMode={addMode}
-                  onExitAddMode={() => setAddMode(false)}
+                  canvasTool={canvasTool}
+                  onCommitDrawnPath={handleCommitDrawnPath}
+                  onAppendSnappedPoint={handleAppendSnappedPoint}
                   trajectory={trajectory}
                   drivetrain={drivetrain}
                   routineMode={activeRoutine.mode}

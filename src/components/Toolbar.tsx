@@ -1,12 +1,15 @@
 import {
   CodeIcon,
   CopyIcon,
-  PlusIcon,
+  CursorMoveIcon,
+  PencilIcon,
   RedoIcon,
   SidebarIcon,
   UndoIcon,
 } from './Icons.tsx';
 import type { NavTab } from './Sidebar.tsx';
+
+export type CanvasTool = 'draw' | 'edit';
 
 interface ToolbarProps {
   activeTab: NavTab;
@@ -16,8 +19,8 @@ interface ToolbarProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  addMode: boolean;
-  onToggleAddMode: () => void;
+  canvasTool: CanvasTool;
+  onChangeCanvasTool: (tool: CanvasTool) => void;
   onOpenExport: () => void;
   onCopyExport: () => void;
   copied: boolean;
@@ -38,8 +41,8 @@ export function Toolbar({
   canRedo,
   onUndo,
   onRedo,
-  addMode,
-  onToggleAddMode,
+  canvasTool,
+  onChangeCanvasTool,
   onOpenExport,
   onCopyExport,
   copied,
@@ -89,16 +92,26 @@ export function Toolbar({
             <span>Redo</span>
           </button>
           {activeTab === 'planner' && (
-            <button
-              id="btn-add-waypoint-mode"
-              type="button"
-              className={`btn btn--sm ${addMode ? 'btn--active-mode' : 'btn--plain'}`}
-              aria-pressed={addMode}
-              onClick={onToggleAddMode}
-            >
-              <PlusIcon width={15} height={15} />
-              <span>{addMode ? 'Adding' : 'Add Waypoint'}</span>
-            </button>
+            <div className="segmented segmented--toolbar" role="group" aria-label="Canvas tool">
+              <button
+                id="btn-tool-draw"
+                type="button"
+                aria-pressed={canvasTool === 'draw'}
+                onClick={() => onChangeCanvasTool('draw')}
+              >
+                <PencilIcon width={13} height={13} />
+                <span>Draw</span>
+              </button>
+              <button
+                id="btn-tool-edit"
+                type="button"
+                aria-pressed={canvasTool === 'edit'}
+                onClick={() => onChangeCanvasTool('edit')}
+              >
+                <CursorMoveIcon width={13} height={13} />
+                <span>Edit</span>
+              </button>
+            </div>
           )}
         </div>
       </div>

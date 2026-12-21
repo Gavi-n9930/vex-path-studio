@@ -173,17 +173,21 @@ export function getSegmentBezierPoints(
   const hOut = Math.min(wpA.resolvedTangentOut, maxHandle);
   const hIn = Math.min(wpB.resolvedTangentIn, maxHandle);
 
-  // If reversing begins right out of a forward stop (or vice versa), point straight along chord
-  const useChordOut = wpA.autoHeading && wpA.stopHere && segDist > 1e-3;
+  // Align control handles along the chord for stop-and-pivot corners (e.g. straight 45°/90° legs)
+  const useChordOut =
+    segDist > 1e-3 && wpA.stopHere && (wpA.autoHeading || wpA.tangentOut <= 1.5);
+  const useChordIn =
+    segDist > 1e-3 && wpB.stopHere && !wpB.autoHeading && wpB.tangentIn <= 1.5;
   const chordDir =
     segDist > 1e-6 ? { x: (wpB.x - wpA.x) / segDist, y: (wpB.y - wpA.y) / segDist } : dirA;
 
   const outVec = useChordOut ? chordDir : dirA;
+  const inVec = useChordIn ? chordDir : dirB;
 
   return {
     p0: { x: wpA.x, y: wpA.y },
     p1: { x: wpA.x + outVec.x * hOut, y: wpA.y + outVec.y * hOut },
-    p2: { x: wpB.x - dirB.x * hIn, y: wpB.y - dirB.y * hIn },
+    p2: { x: wpB.x - inVec.x * hIn, y: wpB.y - inVec.y * hIn },
     p3: { x: wpB.x, y: wpB.y },
   };
 }

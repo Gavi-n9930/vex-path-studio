@@ -12,12 +12,12 @@ Connects directly to two earlier repositories on this profile:
 
 ## Key Features
 
-- **12×12 ft Interactive Field Planner** — High-DPI HTML5 `<canvas>` with calm studio tiles, alliance zones, toggleable field elements, velocity-encoded cubic Bézier splines, drag-and-drop waypoints & tangent handles, `2"` grid snapping, swept chassis footprint envelope, and rotated OBB wall-collision detection (`|x| > 72"` or `|y| > 72"`).
+- **Authentic VEX V5RC Override Field & Freehand Path Drawing** — High-DPI HTML5 `<canvas>` rendering the real 2026–2027 VEX V5RC **Override** field (anti-static gray interlocking foam tiles, checkered GPS perimeter, official white/red/blue tape lines, all 9 Goals, 4 Match Loaders, 4 Wall Toggles, 36 Cups, and 37 Match / 32 Skills Pins). Draw paths directly without moving the robot with automatic straight / 45° / 90° line detection (`Auto-Line`), live alignment guide rays, and Ramer-Douglas-Peucker simplification — or switch to **Edit** to drag waypoints and tangent handles.
 - **Live Simulation Playback** — `requestAnimationFrame` transport controls (`0.5×`, `1×`, `2×`, timeline scrubber, Spacebar Play/Pause) inside a floating Liquid Glass capsule respecting `prefers-reduced-motion`, plus Match (`15s`) and Skills (`60s`) budget checks.
 - **Drivetrain Physics Workbench** — Full-width preset segmented control (`360 RPM · 3.25"`, `450 RPM · 2.75"`, `600 RPM · 2.75"`, `200 RPM · 3.25"`) with real-time recalculation of wheel RPM, free/realistic speed, stall torque, pushing force, and acceleration ceilings.
 - **Synchronized Telemetry Charts** — Interactive SVG charts for Center/Left/Right wheel velocity vs. time, curvature & centripetal load (`g`) vs. distance, and acceleration & heading vs. time, plus an alternating-row data table and CSV export.
 - **Multi-Format Code & Project Export** — Generates `Simplified-V5-Templatee` C++, PROS **LemLib** Pure Pursuit (`ASSET` + `.txt` rows), **JAR-Template / VEXcode**, and schema-validated **JSON** project import/export.
-- **Full History & Cloud Sync** — Bounded Undo/Redo stack (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`), optional Google Sign-In saving owner-scoped routines and drivetrain profiles in Firestore Enterprise, and a non-destructive reset confirmation sheet.
+- **Full History & Cloud Sync** — Bounded Undo/Redo stack (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`), optional Google Sign-In saving owner-scoped routines and drivetrain profiles, and a non-destructive reset confirmation sheet.
 
 ---
 
@@ -56,9 +56,11 @@ src/
 │   ├── drivetrain.ts           # V5 speed, torque, push-force, and traction physics
 │   ├── spline.ts               # Cubic Bézier evaluation, compass math, curvature
 │   ├── profiler.ts             # 3-pass velocity profiler, wall collision, binary search
+│   ├── pathDetect.ts           # Freehand stroke simplification & straight/45°/90° angle snapping
+│   ├── fieldLayout.ts          # Authentic 2026–2027 VEX V5RC Override field coordinates & palette
 │   ├── exporter.ts             # Simplified V5, LemLib, JAR, CSV, JSON exporters
-│   ├── presets.ts              # 4 VEX V5 drivetrain presets & 4 sample routines
-│   └── __tests__/              # 19 Vitest unit tests
+│   ├── presets.ts              # 4 VEX V5 drivetrain presets & 4 Override sample routines
+│   └── __tests__/              # 29 Vitest unit tests
 ├── hooks/
 │   ├── useHistory.ts           # Undo/Redo state stack
 │   └── usePlayback.ts          # Reduced-motion-aware simulation clock
@@ -84,7 +86,7 @@ src/
 ```bash
 npm install
 npm run dev        # Start local dev server (http://127.0.0.1:5173)
-npm test           # Run Vitest unit tests (19 tests)
+npm test           # Run Vitest unit tests (29 tests)
 npm run typecheck  # Strict TypeScript check
 npm run build      # Production bundle -> dist/
 npm start          # Serve dist/ via Node.js static server

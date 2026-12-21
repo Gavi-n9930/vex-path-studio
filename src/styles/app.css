@@ -809,11 +809,20 @@ input[type="range"]::-moz-range-thumb {
 
 .field-view-switches {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 3px;
   border-radius: 10px;
   background: var(--segment-track);
+  max-width: 100%;
+}
+
+.segmented--toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
 .view-toggle-btn {
@@ -826,6 +835,7 @@ input[type="range"]::-moz-range-thumb {
   font-size: var(--text-caption-1);
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: background var(--dur-fast) ease-out, color var(--dur-fast) ease-out;
 }
 
@@ -860,6 +870,7 @@ input[type="range"]::-moz-range-thumb {
   cursor: grab;
 }
 
+.field-canvas--draw,
 .field-canvas--add {
   cursor: crosshair;
 }
