@@ -100,4 +100,8 @@ npm start          # Serve dist/ via Node.js static server
 
 ## License
 
-MIT © 2026 Gavin Heffer-Bodrog
+Licensed under the [MIT License](./LICENSE) — Copyright © 2026 **Gavin Heffer-Bodrog**.
+
+You are free to use, copy, modify, merge, publish, and distribute this project (including for commercial or personal use) as long as the original copyright and license notice in [`LICENSE`](./LICENSE) are included. The software is provided "as is", without warranty of any kind.
+
+*Disclaimer: VEX, VEX V5, V5RC, and Override are trademarks of Innovation First International, Inc. and the REC Foundation. This is an independent student project and is not affiliated with or endorsed by VEX Robotics or the RECF.*
