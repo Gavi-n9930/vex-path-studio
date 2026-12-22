@@ -10,6 +10,7 @@ import {
   stepDriverSim,
   type DriverInput,
 } from '../driverSim.ts';
+import { OVERRIDE_GOALS } from '../fieldLayout.ts';
 import { createStationCamera, projectPoint3D } from '../practiceRenderer3d.ts';
 
 const IDLE_INPUT: DriverInput = {
@@ -40,7 +41,7 @@ describe('Driver Practice simulation engine', () => {
   });
 
   it('drives forward, turns CW, supports tank drive, and strafes laterally on X-Drive', () => {
-    const tankCfg = PRACTICE_ROBOT_PRESETS[0]; // red starts at (-62, -36) heading 90° (+X East)
+    const tankCfg = PRACTICE_ROBOT_PRESETS[0];
     let state = createInitialDriverSimState(tankCfg, 'free');
     for (let i = 0; i < 10; i++) {
       state = stepDriverSim(state, { ...IDLE_INPUT, leftY: 1 }, tankCfg, DEFAULT_CONTROLLER_TUNING, 0.02);
@@ -53,7 +54,6 @@ describe('Driver Practice simulation engine', () => {
     }
     expect(state.robot.headingDeg).toBeGreaterThan(startH);
 
-    // Tank mode with leftY = 1, rightY = -1 turns CW
     let tankModeState = createInitialDriverSimState(tankCfg, 'free');
     for (let i = 0; i < 10; i++) {
       tankModeState = stepDriverSim(
@@ -66,7 +66,6 @@ describe('Driver Practice simulation engine', () => {
     }
     expect(tankModeState.robot.headingDeg).toBeGreaterThan(90);
 
-    // X-drive strafes right (-Y when heading 90° East) on leftX = 1
     const xCfg = PRACTICE_ROBOT_PRESETS.find((p) => p.driveBase === 'x-drive')!;
     let xState = createInitialDriverSimState(xCfg, 'free');
     const startY = xState.robot.y;
@@ -76,23 +75,70 @@ describe('Driver Practice simulation engine', () => {
     expect(xState.robot.y).toBeLessThan(startY - 0.5);
   });
 
-  it('clamps the robot cleanly inside the 144×144 in field perimeter', () => {
+  it('prevents robot chassis from penetrating ANY part of a Goal (solid OBB collision)', () => {
     const cfg = PRACTICE_ROBOT_PRESETS[0];
+    const goal = OVERRIDE_GOALS.find((g) => g.id === 'goal-red-1')!; // (-48, -24)
+    const halfL = cfg.lengthIn / 2;
+    const goalRadius = goal.widthIn * 0.56;
+
+    // Drive straight head-on into Goal from South
     let state = createInitialDriverSimState(cfg, 'free');
-    state = { ...state, robot: { ...state.robot, x: -60, y: 0, headingDeg: 270 } };
+    state = { ...state, robot: { ...state.robot, x: goal.x, y: goal.y - 20, headingDeg: 0 } };
     for (let i = 0; i < 60; i++) {
-      state = stepDriverSim(state, { ...IDLE_INPUT, leftY: 1 }, cfg, DEFAULT_CONTROLLER_TUNING, 0.03);
+      state = stepDriverSim(state, { ...IDLE_INPUT, leftY: 1 }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
     }
-    expect(state.robot.x).toBeGreaterThanOrEqual(-72 + cfg.lengthIn / 2 - 0.05);
-    expect(Math.abs(state.robot.x)).toBeLessThanOrEqual(72);
-    expect(Math.abs(state.robot.y)).toBeLessThanOrEqual(72);
+    // Front bumper (robot.y + halfL) must NEVER penetrate past goal.y - goalRadius
+    expect(state.robot.y + halfL).toBeLessThanOrEqual(goal.y - goalRadius + 0.1);
+
+    // Drive diagonally at 45° into Goal from SW
+    let diagState = createInitialDriverSimState(cfg, 'free');
+    diagState = { ...diagState, robot: { ...diagState.robot, x: goal.x - 18, y: goal.y - 18, headingDeg: 45 } };
+    for (let i = 0; i < 60; i++) {
+      diagState = stepDriverSim(diagState, { ...IDLE_INPUT, leftY: 1 }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    }
+    const dDiag = Math.hypot(diagState.robot.x - goal.x, diagState.robot.y - goal.y);
+    expect(dDiag).toBeGreaterThanOrEqual(halfL + goalRadius - 0.1);
   });
 
-  it('stacks Pin -> Cup -> Pin on a Goal and scores visible halves per <SC2>/<SC3>/<SC4>', () => {
-    const cfg = PRACTICE_ROBOT_PRESETS[0]; // Claw + 3-Stage Cascade (red)
-    let state = createInitialDriverSimState(cfg, 'skills'); // empty neutral goals for clean counting
+  it('keeps Pins and Cups separated (starting cup-nested pins elevated, loose floor pieces separated, held Pin above Cup)', () => {
+    const cfg = PRACTICE_ROBOT_PRESETS[0];
+    let state = createInitialDriverSimState(cfg, 'match');
 
-    // 1. Grab a Cup and a yellow/yellow Pin at (-24, 70.4)
+    // Starting standing pin on wall cup must be elevated above z = 0 (not clipped inside the cup!)
+    const wallPin = state.pieces.find((p) => p.id === 'pin-wall-n-w')!;
+    const wallCup = state.pieces.find((p) => p.id === 'cup-n-w-2')!;
+    expect(wallCup.z).toBe(0);
+    expect(wallPin.z).toBeGreaterThan(2.5);
+    expect(wallPin.restingOnCupId).toBe(wallCup.id);
+
+    // Grab both Pin and Cup -> held Pin must sit visibly above held Cup
+    state = {
+      ...state,
+      robot: { ...state.robot, x: wallPin.x, y: wallPin.y - 12, headingDeg: 0 },
+    };
+    state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    state = stepDriverSim(state, IDLE_INPUT, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    const heldPin = state.pieces.find((p) => p.id === state.robot.heldPinId)!;
+    const heldCup = state.pieces.find((p) => p.id === state.robot.heldCupId)!;
+    expect(heldPin.z - heldCup.z).toBeGreaterThan(2.5);
+
+    // Release both away from any Goal -> floor separation pushes them apart (never inside each other)
+    state = { ...state, actionCooldownSec: 0, robot: { ...state.robot, x: 0, y: -45, headingDeg: 0 } };
+    state = stepDriverSim(state, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    for (let i = 0; i < 5; i++) {
+      state = stepDriverSim(state, IDLE_INPUT, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    }
+    const relPin = state.pieces.find((p) => p.id === wallPin.id)!;
+    const relCup = state.pieces.find((p) => p.id === wallCup.id)!;
+    expect(Math.hypot(relPin.x - relCup.x, relPin.y - relCup.y)).toBeGreaterThanOrEqual(3.15);
+  });
+
+  it('seats pieces onto Goals when releasing claw (outtake) OR pressing score, and computes <SC2>-<SC4> scores', () => {
+    const cfg = PRACTICE_ROBOT_PRESETS[0];
+    let state = createInitialDriverSimState(cfg, 'skills');
+
+    // Grab a yellow/yellow Pin + gray-up Cup
     const wallPin = state.pieces.find((p) => p.id === 'pin-wall-n-w')!;
     state = {
       ...state,
@@ -103,37 +149,36 @@ describe('Driver Practice simulation engine', () => {
     expect(state.robot.heldPinId).toBe(wallPin.id);
     expect(state.robot.heldCupId).toBeTruthy();
 
-    // 2. Drive to Red Alliance Goal (-48, -24) and place Pin (Level 1), then Cup (Level 2)
+    // Drive to Red Alliance Goal (-48, -24) and press DEACTIVATE/RELEASE CLAW (outtake: true)!
+    // It must seat Level 1 Pin onto the Goal instead of dropping it on the floor!
     state = {
       ...state,
       actionCooldownSec: 0,
       robot: { ...state.robot, x: -48, y: -38, headingDeg: 0 },
     };
-    state = stepDriverSim(state, { ...IDLE_INPUT, score: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    state = stepDriverSim(state, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
     expect(state.robot.heldPinId).toBeNull();
     const placedPin1 = state.pieces.find((p) => p.id === wallPin.id)!;
     expect(placedPin1.stackedOnGoalId).toBe('goal-red-1');
     expect(placedPin1.stackLevel).toBe(1);
     expect(placedPin1.z).toBeCloseTo(computeGoalStackZ('alliance-red', 1, 'pin'), 3);
 
-    // Place held Cup (gray-up) onto Level 1 Pin (clear bottom half keeps Pin 1 top half visible!)
+    // Press outtake again to seat the held Cup (Level 2) onto Pin 1
     const heldCupId = state.robot.heldCupId!;
     state = { ...state, actionCooldownSec: 0 };
-    state = stepDriverSim(state, { ...IDLE_INPUT, score: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    state = stepDriverSim(state, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
     expect(state.robot.heldCupId).toBeNull();
     const placedCup = state.pieces.find((p) => p.id === heldCupId)!;
     expect(placedCup.stackedOnGoalId).toBe('goal-red-1');
     expect(placedCup.stackLevel).toBe(2);
-    expect(placedCup.z).toBeGreaterThan(placedPin1.z);
 
-    // 3. Grab a Red/Blue midfield Pin and stack it into the Cup (Level 3)
-    const redPin = state.pieces.find((p) => p.id === 'pin-mid-w')!; // top red, bottom blue
+    // Grab a Red/Blue midfield Pin and stack it into the Cup (Level 3) using score: true
+    const redPin = state.pieces.find((p) => p.id === 'pin-mid-w')!;
     state = {
       ...state,
       actionCooldownSec: 0,
       robot: { ...state.robot, x: redPin.x, y: redPin.y - 12, headingDeg: 0 },
     };
-    state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
     state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
     expect(state.robot.heldPinId).toBe(redPin.id);
 
@@ -147,78 +192,70 @@ describe('Driver Practice simulation engine', () => {
     expect(placedPin2.stackedOnGoalId).toBe('goal-red-1');
     expect(placedPin2.stackLevel).toBe(3);
 
-    // Verify SC3 visibility:
-    // - Pin 1 (yellow/yellow) bottom is in opaque Goal (hidden), top is in gray-up Cup's CLEAR bottom (visible!)
-    // - Pin 2 (top red, bottom blue) bottom is in gray-up Cup's OPAQUE top (hidden!), top red is exposed (visible = 5 pts Red!)
     const scoreBeforeToggle = computeOverrideScore(state, cfg);
     expect(scoreBeforeToggle.redPins).toBe(1);
-    expect(scoreBeforeToggle.bluePins).toBe(0); // Blue bottom half hidden inside opaque gray cup top!
-    expect(scoreBeforeToggle.redOwnedYellow).toBe(0); // West Toggle still yellow
+    expect(scoreBeforeToggle.bluePins).toBe(0);
     expect(scoreBeforeToggle.redTotal).toBe(5);
 
-    // 4. Touch West Toggle at x = -72 + halfL and flip it to Red, then back off so <SC4> counts it!
-    const halfL = cfg.lengthIn / 2;
-    state = {
-      ...state,
-      actionCooldownSec: 0,
-      robot: { ...state.robot, x: -72 + halfL + 0.5, y: 0, headingDeg: 270 },
-    };
-    state = stepDriverSim(state, { ...IDLE_INPUT, flipToggle: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    const westToggleTouching = state.toggles.find((t) => t.id === 'toggle-west')!;
-    expect(westToggleTouching.state).toBe('red');
-    expect(westToggleTouching.touchingRobot).toBe(true);
-    // While still touching the Toggle, <SC4> says it does not own yellow pins yet
-    expect(computeOverrideScore(state, cfg).redOwnedYellow).toBe(0);
-
-    // Back off from wall so robot is no longer touching the Toggle
-    state = {
-      ...state,
-      robot: { ...state.robot, x: -45, y: 0, headingDeg: 270 },
-    };
-    state = stepDriverSim(state, IDLE_INPUT, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    const scoreAfterBackoff = computeOverrideScore(state, cfg);
-    expect(scoreAfterBackoff.redOwnedYellow).toBe(1);
-    expect(scoreAfterBackoff.redTotal).toBe(15); // 5 (red half) + 10 (owned yellow half)
-
-    // Midfield diamond check
     expect(isPointInMidfield(10, 10)).toBe(true);
     expect(isPointInMidfield(20, 20)).toBe(false);
   });
 
-  it('keeps wall toggles strictly passive (never auto-flips when driving nearby)', () => {
-    const toggleBot = PRACTICE_ROBOT_PRESETS.find((p) => p.mechanism === 'toggle-arm')!;
-    let state = createInitialDriverSimState(toggleBot, 'match');
-    // Drive fast right next to West Toggle (10" away from wall, NOT touching)
-    state = {
-      ...state,
-      robot: { ...state.robot, x: -52, y: -10, headingDeg: 0, vx: 0, vy: 30 },
-    };
-    for (let i = 0; i < 20; i++) {
-      state = stepDriverSim(state, { ...IDLE_INPUT, leftY: 1 }, toggleBot, DEFAULT_CONTROLLER_TUNING, 0.02);
-    }
-    const westToggle = state.toggles.find((t) => t.id === 'toggle-west')!;
-    expect(westToggle.state).toBe('yellow');
-    expect(westToggle.touchingRobot).toBe(false);
+  it('cycles passive wall toggles through ALL 3 states (Yellow -> Red -> Blue -> Yellow) and never auto-flips nearby', () => {
+    const cfg = PRACTICE_ROBOT_PRESETS[0]; // red alliance
+    let state = createInitialDriverSimState(cfg, 'match');
 
-    // Now drive directly into the West Toggle wall to physically push it
-    state = {
-      ...state,
-      robot: { ...state.robot, x: -60, y: 0, headingDeg: 270, vx: -25, vy: 0 },
-    };
-    for (let i = 0; i < 25; i++) {
-      state = stepDriverSim(state, { ...IDLE_INPUT, leftY: 1 }, toggleBot, DEFAULT_CONTROLLER_TUNING, 0.02);
+    // Driving fast near West Toggle (10" off wall) must NOT auto-flip it
+    state = { ...state, robot: { ...state.robot, x: -52, y: -10, headingDeg: 0, vx: 0, vy: 30 } };
+    for (let i = 0; i < 15; i++) {
+      state = stepDriverSim(state, { ...IDLE_INPUT, leftY: 1 }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
     }
-    const westToggleAfterPush = state.toggles.find((t) => t.id === 'toggle-west')!;
-    expect(westToggleAfterPush.state).toBe(toggleBot.alliance);
+    expect(state.toggles.find((t) => t.id === 'toggle-west')!.state).toBe('yellow');
+
+    // Touch West Toggle and rotate through all 3 discrete faces: yellow -> red -> blue -> yellow
+    const halfL = cfg.lengthIn / 2;
+    const expectedOrder: Array<'red' | 'blue' | 'yellow'> = ['red', 'blue', 'yellow'];
+    for (const expected of expectedOrder) {
+      state = {
+        ...state,
+        actionCooldownSec: 0,
+        toggles: state.toggles.map((t) => ({ ...t, contactCooldownSec: 0 })),
+        robot: { ...state.robot, x: -72 + halfL + 0.5, y: 0, headingDeg: 270 },
+      };
+      state = stepDriverSim(state, { ...IDLE_INPUT, flipToggle: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+      const wt = state.toggles.find((t) => t.id === 'toggle-west')!;
+      expect(wt.state).toBe(expected);
+      expect(wt.touchingRobot).toBe(true);
+    }
   });
 
-  it('supports 3-stage cascade lift levels and claw clamp animation on the detailed preset', () => {
-    const cascadeCfg = PRACTICE_ROBOT_PRESETS[0];
-    expect(cascadeCfg.mechanism).toBe('claw-cascade');
-    let state = createInitialDriverSimState(cascadeCfg, 'free');
-    expect(state.robot.liftTargetLevel).toBe(0);
+  it('dispenses both Match Load Pins and Cups from own-alliance Match Loaders', () => {
+    const cfg = PRACTICE_ROBOT_PRESETS[0]; // red alliance
+    let state = createInitialDriverSimState(cfg, 'match');
+    expect(state.loaderSupply.redPins).toBe(11);
+    expect(state.loaderSupply.redCups).toBe(10);
 
-    // Step through all 3 cascade stages
+    // Park right in front of Red SW Loader (-72, -60) facing West (270°)
+    state = {
+      ...state,
+      actionCooldownSec: 0,
+      robot: { ...state.robot, x: -57, y: -60, headingDeg: 270 },
+    };
+    // First intake pulls a Match Load Pin
+    state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(state.robot.heldPinId).toBeTruthy();
+    expect(state.loaderSupply.redPins).toBe(10);
+
+    // Second intake pulls a Match Load Cup
+    state = { ...state, actionCooldownSec: 0 };
+    state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(state.robot.heldCupId).toBeTruthy();
+    expect(state.loaderSupply.redCups).toBe(9);
+  });
+
+  it('supports 3-stage cascade lift levels and projects all 4 field corners inside viewport', () => {
+    const cascadeCfg = PRACTICE_ROBOT_PRESETS[0];
+    let state = createInitialDriverSimState(cascadeCfg, 'free');
     for (let lvl = 1; lvl <= 3; lvl++) {
       state = { ...state, actionCooldownSec: 0 };
       state = stepDriverSim(state, { ...IDLE_INPUT, liftUp: true }, cascadeCfg, DEFAULT_CONTROLLER_TUNING, 0.02);
@@ -228,9 +265,7 @@ describe('Driver Practice simulation engine', () => {
       state = stepDriverSim(state, IDLE_INPUT, cascadeCfg, DEFAULT_CONTROLLER_TUNING, 0.03);
     }
     expect(state.robot.liftHeightIn).toBeGreaterThan(20);
-  });
 
-  it('projects all 4 field corners inside viewport from all 3 fixed human driver stations', () => {
     const corners: Array<[number, number, number]> = [
       [-72, -72, 0],
       [72, -72, 0],

@@ -486,8 +486,8 @@ export function DriverPracticePanel({ drivetrain }: DriverPracticePanelProps) {
             </div>
 
             <div className="gamepad-legend">
-              <div><strong>Xbox:</strong> L/R Sticks Drive &middot; <code>RT</code> Claw Grab &middot; <code>LT/B</code> Release &middot; <code>A</code> Stack on Goal &middot; <code>X</code> Push Toggle (at wall) &middot; <code>LB/RB</code> Cascade &middot; <code>Y</code> Camera &middot; <code>Start</code> Timer &middot; <code>Back</code> Reset</div>
-              <div><strong>Keyboard:</strong> <code>WASD</code>/Arrows Drive &middot; <code>Q/E</code> Strafe (X-Drive) &middot; <code>Space/F</code> Grab &middot; <code>G</code> Stack on Goal &middot; <code>V</code> Release &middot; <code>T</code> Toggle (at wall) &middot; <code>Shift</code> Cascade &middot; <code>C</code> Camera &middot; <code>R</code> Reset</div>
+              <div><strong>Xbox:</strong> L/R Sticks Drive &middot; <code>RT</code> Grab / Match Load &middot; <code>LT/B</code> or <code>A</code> Release / Stack on Goal &middot; <code>X</code> Rotate Toggle Y/R/B (at wall) &middot; <code>LB/RB</code> Cascade &middot; <code>Y</code> Camera &middot; <code>Start</code> Timer &middot; <code>Back</code> Reset</div>
+              <div><strong>Keyboard:</strong> <code>WASD</code>/Arrows Drive &middot; <code>Q/E</code> Strafe (X-Drive) &middot; <code>Space/F</code> Grab / Load &middot; <code>V</code> or <code>G</code> Release / Stack &middot; <code>T</code> Toggle Y/R/B (at wall) &middot; <code>Shift</code> Cascade &middot; <code>C</code> Camera &middot; <code>R</code> Reset</div>
             </div>
           </div>
         </section>

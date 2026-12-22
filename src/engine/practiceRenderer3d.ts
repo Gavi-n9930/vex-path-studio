@@ -6,6 +6,7 @@ import {
 } from './fieldLayout.ts';
 import {
   findTargetGoalForRobot,
+  findTargetLoaderForRobot,
   goalHeightIn,
   isPointInMidfield,
   type CameraStation,
@@ -318,33 +319,34 @@ function drawWallSegment(
 
 function drawToggle3D(ctx: CanvasRenderingContext2D, cam: Camera3D, toggle: SimToggleState) {
   const halfLen = toggle.lengthIn / 2;
-  const halfD = 1.4;
+  const halfD = 1.45;
   const hw = toggle.orientation === 'horizontal' ? halfLen : halfD;
   const hl = toggle.orientation === 'horizontal' ? halfD : halfLen;
 
-  // Passive bracket mount on perimeter rail
+  // Perimeter mounting brackets on both ends
   drawBox3D(
     ctx,
     cam,
     [
-      [toggle.x - hw * 0.92, toggle.y - hl * 0.92, 10.2],
-      [toggle.x + hw * 0.92, toggle.y - hl * 0.92, 10.2],
-      [toggle.x + hw * 0.92, toggle.y + hl * 0.92, 10.2],
-      [toggle.x - hw * 0.92, toggle.y + hl * 0.92, 10.2],
+      [toggle.x - hw * 0.94, toggle.y - hl * 0.94, 10.2],
+      [toggle.x + hw * 0.94, toggle.y - hl * 0.94, 10.2],
+      [toggle.x + hw * 0.94, toggle.y + hl * 0.94, 10.2],
+      [toggle.x - hw * 0.94, toggle.y + hl * 0.94, 10.2],
     ],
     1.1,
     { top: '#334155', sideA: '#1e293b', sideB: '#0f172a', stroke: 'rgba(0,0,0,0.4)' },
   );
 
-  // Rocker paddle colored by active face (red / yellow / blue)
-  const color =
+  // 3-sided triangular prism showing the active face (Red / Yellow / Blue) clearly
+  // plus a top bevel strip of the next face so all 3 colors are visually intuitive
+  const activeColor =
     toggle.state === 'red'
       ? { top: OVERRIDE_COLORS.redLight, sideA: OVERRIDE_COLORS.red, sideB: OVERRIDE_COLORS.redDark }
       : toggle.state === 'blue'
         ? { top: OVERRIDE_COLORS.blueLight, sideA: OVERRIDE_COLORS.blue, sideB: OVERRIDE_COLORS.blueDark }
         : { top: OVERRIDE_COLORS.yellowLight, sideA: OVERRIDE_COLORS.yellow, sideB: OVERRIDE_COLORS.yellowDark };
 
-  const zLift = toggle.state === 'yellow' ? 11.4 : 11.8;
+  const zLift = 11.4;
   drawBox3D(
     ctx,
     cam,
@@ -356,10 +358,20 @@ function drawToggle3D(ctx: CanvasRenderingContext2D, cam: Camera3D, toggle: SimT
     ],
     3.1,
     {
-      ...color,
+      ...activeColor,
       stroke: toggle.touchingRobot ? '#ffffff' : 'rgba(0,0,0,0.45)',
     },
   );
+
+  // Small center indicator pip showing current state letter (R / Y / B)
+  const labelPt = projectPoint3D(cam, toggle.x, toggle.y, zLift + 3.4);
+  if (labelPt) {
+    ctx.font = '700 9px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = toggle.state === 'yellow' ? '#1c1e22' : '#ffffff';
+    ctx.fillText(toggle.state === 'red' ? 'R' : toggle.state === 'blue' ? 'B' : 'Y', labelPt.sx, labelPt.sy);
+  }
 }
 
 function drawGoal3D(
@@ -367,6 +379,7 @@ function drawGoal3D(
   cam: Camera3D,
   goal: (typeof OVERRIDE_GOALS)[number],
   isTargeted: boolean,
+  stackedPieces: SimPiece[],
 ) {
   const h = goalHeightIn(goal.kind);
   const hw = goal.widthIn / 2;
@@ -413,14 +426,19 @@ function drawGoal3D(
     ctx.fillStyle = '#0c0e11';
     ctx.fill();
 
-    // Subtle target ring when the robot is holding a piece within scoring reach
+    // Crisp green target ring when robot is lined up to drop/stack onto this Goal
     if (isTargeted) {
       ctx.beginPath();
-      ctx.ellipse(topPt.sx, topPt.sy, rPx * 2.15, rPx * 1.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(topPt.sx, topPt.sy, rPx * 2.25, rPx * 1.55, 0, 0, Math.PI * 2);
       ctx.strokeStyle = '#34c759';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     }
+  }
+
+  // Draw all stacked Pins & Cups atomically on top of this Goal in ascending stack order!
+  for (const sp of stackedPieces) {
+    drawPiece3D(ctx, cam, sp);
   }
 }
 
@@ -428,6 +446,9 @@ function drawLoader3D(
   ctx: CanvasRenderingContext2D,
   cam: Camera3D,
   loader: (typeof OVERRIDE_LOADERS)[number],
+  remainingPins: number,
+  remainingCups: number,
+  isTargeted: boolean,
 ) {
   const isLeft = loader.wall === 'left';
   const x0 = isLeft ? loader.x : loader.x - loader.depthIn;
@@ -437,6 +458,7 @@ function drawLoader3D(
   const trim = loader.alliance === 'red' ? OVERRIDE_COLORS.red : OVERRIDE_COLORS.blue;
   const trimDark = loader.alliance === 'red' ? OVERRIDE_COLORS.redDark : OVERRIDE_COLORS.blueDark;
 
+  // Translucent vertical chute
   drawBox3D(
     ctx,
     cam,
@@ -447,8 +469,39 @@ function drawLoader3D(
       [x0, y1, 0],
     ],
     22.5,
-    { top: trim, sideA: 'rgba(218, 228, 240, 0.72)', sideB: trimDark, stroke: trimDark },
+    { top: trim, sideA: 'rgba(218, 228, 240, 0.52)', sideB: trimDark, stroke: trimDark },
   );
+
+  // Visible queued Match Load pieces inside the chute
+  const cx = (x0 + x1) / 2;
+  const visibleCount = Math.min(4, Math.ceil((remainingPins + remainingCups) / 5));
+  for (let i = 0; i < visibleCount; i++) {
+    const zBase = 1.8 + i * 4.6;
+    const pt = projectPoint3D(cam, cx, loader.y, zBase);
+    if (!pt) continue;
+    const r = Math.max(2.2, 1.35 * pt.scale);
+    ctx.beginPath();
+    ctx.ellipse(pt.sx, pt.sy, r, r * 0.65, 0, 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 === 0 ? trim : OVERRIDE_COLORS.yellow;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+
+  // Green ready ring at the Loader's bottom chute opening when robot is lined up to pull a Match Load
+  if (isTargeted && (remainingPins > 0 || remainingCups > 0)) {
+    const chuteX = isLeft ? x1 + 1.2 : x0 - 1.2;
+    const basePt = projectPoint3D(cam, chuteX, loader.y, 1.2);
+    if (basePt) {
+      const rPx = Math.max(5, 2.8 * basePt.scale);
+      ctx.beginPath();
+      ctx.ellipse(basePt.sx, basePt.sy, rPx, rPx * 0.68, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = '#34c759';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+  }
 }
 
 function drawPiece3D(ctx: CanvasRenderingContext2D, cam: Camera3D, p: SimPiece) {
@@ -1097,26 +1150,44 @@ export function renderDriverPracticeFrame(
     if (!w.near) drawWallSegment(ctx, cam, w.x1, w.y1, w.x2, w.y2, false);
   }
 
-  // Check if robot is holding a piece and lined up with a Goal
+  // Check if robot is holding a piece and lined up with a Goal, or lined up with a Match Loader
   const holdingPiece = Boolean(state.robot.heldPinId || state.robot.heldCupId);
   const targetGoal = holdingPiece ? findTargetGoalForRobot(state.robot, robotCfg) : null;
-  const goalMap = new Map(OVERRIDE_GOALS.map((g) => [g.id, g]));
+  const canLoadMore = !state.robot.heldPinId || !state.robot.heldCupId;
+  const targetLoader = canLoadMore ? findTargetLoaderForRobot(state.robot, robotCfg, state.timerMode) : null;
 
-  // 4. Depth-sorted 3D drawables (Goals, Loaders, Toggles, Pieces, Robot)
+  // Pre-group stacked pieces per goal in ascending stackLevel order for atomic Goal+Stack rendering
+  const stackedByGoal = new Map<string, SimPiece[]>();
+  for (const piece of state.pieces) {
+    if (!piece.stackedOnGoalId || piece.heldByRobot) continue;
+    const arr = stackedByGoal.get(piece.stackedOnGoalId);
+    if (arr) arr.push(piece);
+    else stackedByGoal.set(piece.stackedOnGoalId, [piece]);
+  }
+  for (const arr of stackedByGoal.values()) {
+    arr.sort((a, b) => a.stackLevel - b.stackLevel);
+  }
+
+  // 4. Depth-sorted 3D drawables (Goals+Stacks, Loaders, Toggles, Floor/Held Pieces, Robot)
   const drawables: Array<{ depth: number; draw: () => void }> = [];
   const depthOf = (x: number, y: number, z: number) => dot(sub([x, y, z], cam.pos), cam.forward);
 
   for (const goal of OVERRIDE_GOALS) {
     const isTargeted = targetGoal?.id === goal.id;
+    const stack = stackedByGoal.get(goal.id) ?? [];
     drawables.push({
       depth: depthOf(goal.x, goal.y, 2.5),
-      draw: () => drawGoal3D(ctx, cam, goal, isTargeted),
+      draw: () => drawGoal3D(ctx, cam, goal, isTargeted, stack),
     });
   }
   for (const loader of OVERRIDE_LOADERS) {
+    const isRed = loader.alliance === 'red';
+    const remPins = isRed ? state.loaderSupply.redPins : state.loaderSupply.bluePins;
+    const remCups = isRed ? state.loaderSupply.redCups : state.loaderSupply.blueCups;
+    const isTargeted = targetLoader?.id === loader.id;
     drawables.push({
       depth: depthOf(loader.x, loader.y, 8),
-      draw: () => drawLoader3D(ctx, cam, loader),
+      draw: () => drawLoader3D(ctx, cam, loader, remPins, remCups, isTargeted),
     });
   }
   for (const toggle of state.toggles) {
@@ -1126,15 +1197,16 @@ export function renderDriverPracticeFrame(
     });
   }
   for (const piece of state.pieces) {
+    // Stacked pieces are already drawn atomically on top of their Goal in drawGoal3D!
+    if (piece.stackedOnGoalId && !piece.heldByRobot) continue;
+
     let sortDepth: number;
-    if (piece.stackedOnGoalId) {
-      // Strictly draw stacked pieces AFTER their Goal in ascending bottom-to-top stack order
-      const g = goalMap.get(piece.stackedOnGoalId);
-      const goalDepth = g ? depthOf(g.x, g.y, 2.5) : depthOf(piece.x, piece.y, 2.5);
-      sortDepth = goalDepth - 0.18 * Math.max(1, piece.stackLevel);
-    } else if (piece.heldByRobot) {
-      // Draw held piece cleanly in front of the robot's claw jaws
-      sortDepth = depthOf(state.robot.x, state.robot.y, 2.5) - 1.2 - (piece.kind === 'pin' ? 0.15 : 0);
+    if (piece.heldByRobot) {
+      // Held Cup draws first, held Pin nested above it draws cleanly on top
+      sortDepth = depthOf(state.robot.x, state.robot.y, 2.5) - 1.2 - (piece.kind === 'pin' ? 0.25 : 0);
+    } else if (piece.restingOnCupId) {
+      // Starting standing Pin nested on top of a floor Cup draws cleanly AFTER the Cup
+      sortDepth = depthOf(piece.x, piece.y, 1.5) - 0.35;
     } else {
       sortDepth = depthOf(piece.x, piece.y, piece.z + 1.5);
     }
