@@ -951,6 +951,17 @@ export function stepDriverSim(
       return false;
     }
 
+    // Physical stacking check (<SC2>):
+    // When holding a Cup (bottom) + Pin (top) together, the Cup is on the bottom!
+    // You CANNOT flip/teleport the Pin through the Cup onto an empty Goal — only a Goal
+    // that already has a Pin on top can receive a Cup-on-bottom + Pin-on-top pair.
+    if (neededKind === 'pin' && robot.heldCupId && robot.heldPinId) {
+      cooldown = 0.25;
+      lastActionNote =
+        'Cup is on the bottom — empty Goal needs a Pin first (stack this Cup+Pin pair onto a Goal with a Pin on top).';
+      return false;
+    }
+
     // Check physical clearance height — NEVER auto-raise the lift for the driver!
     const nextLevel = existingStack.length + 1;
     const targetPlacementZ = computeGoalStackZ(targetGoal.kind, nextLevel, neededKind);
@@ -992,11 +1003,10 @@ export function stepDriverSim(
     if (firstPiece.id === robot.heldPinId) robot.heldPinId = null;
     if (firstPiece.id === robot.heldCupId) robot.heldCupId = null;
 
-    // If holding BOTH a Pin and a Cup together, seat the nested companion piece right on top in the SAME press!
-    const secondId = neededKind === 'pin' ? robot.heldCupId : robot.heldPinId;
+    // When placing a Cup (bottom) + Pin (top) pair onto an existing Pin, seat BOTH in ONE press!
     let placedPair = false;
-    if (secondId) {
-      const secondPiece = pieces.find((p) => p.id === secondId);
+    if (neededKind === 'cup' && robot.heldPinId) {
+      const secondPiece = pieces.find((p) => p.id === robot.heldPinId);
       if (secondPiece) {
         const secondLevel = nextLevel + 1;
         secondPiece.heldByRobot = false;
@@ -1009,8 +1019,7 @@ export function stepDriverSim(
         secondPiece.vx = 0;
         secondPiece.vy = 0;
         secondPiece.horizontalAngleDeg = undefined;
-        if (secondPiece.id === robot.heldPinId) robot.heldPinId = null;
-        if (secondPiece.id === robot.heldCupId) robot.heldCupId = null;
+        robot.heldPinId = null;
         placedPair = true;
       }
     }
@@ -1025,7 +1034,7 @@ export function stepDriverSim(
           ? 'Alliance Goal'
           : 'Short Neutral Goal';
     lastActionNote = placedPair
-      ? `Seated nested Pin + Cup together on ${goalLabel} (Levels ${nextLevel}–${nextLevel + 1}).`
+      ? `Seated Cup + Pin pair together on ${goalLabel} (Levels ${nextLevel}–${nextLevel + 1}).`
       : `Seated ${
           firstPiece.kind === 'pin' ? `${firstPiece.pinColor ?? 'yellow'} Pin` : 'Cup'
         } on ${goalLabel} (Level ${nextLevel}).`;
@@ -1056,9 +1065,13 @@ export function stepDriverSim(
         ) {
           clonePieces();
           loaderSupply = { ...loaderSupply };
+          const isRedLoader = targetLoader.alliance === 'red';
+          let loadedPin = false;
+          let loadedCup = false;
+
+          // Single-tap Match Load: dispense Pin AND Cup together if both slots & supplies are available!
           if (!robot.heldPinId && availPins > 0) {
             const newId = `ml-pin-${Math.round(elapsedSec * 1000)}-${pieces.length}`;
-            const isRedLoader = targetLoader.alliance === 'red';
             let pinTop: PinHalfColor = isRedLoader ? 'red' : 'blue';
             if (state.timerMode === 'skills') {
               pinTop = loaderSupply.redPins <= 4 ? 'blue' : 'red';
@@ -1083,11 +1096,10 @@ export function stepDriverSim(
             if (isRedLoader) loaderSupply.redPins--;
             else loaderSupply.bluePins--;
             robot.heldPinId = newId;
-            cooldown = 0.35;
-            lastActionNote = `Match loaded ${pinTop}/yellow Pin (${isRedLoader ? loaderSupply.redPins : loaderSupply.bluePins} pins left).`;
-          } else if (!robot.heldCupId && availCups > 0) {
+            loadedPin = true;
+          }
+          if (!robot.heldCupId && availCups > 0) {
             const newId = `ml-cup-${Math.round(elapsedSec * 1000)}-${pieces.length}`;
-            const isRedLoader = targetLoader.alliance === 'red';
             const orientation: 'clear-up' | 'gray-up' = availCups % 2 === 0 ? 'clear-up' : 'gray-up';
             pieces.push({
               id: newId,
@@ -1106,9 +1118,18 @@ export function stepDriverSim(
             if (isRedLoader) loaderSupply.redCups--;
             else loaderSupply.blueCups--;
             robot.heldCupId = newId;
-            cooldown = 0.35;
-            lastActionNote = `Match loaded ${orientation} Cup (${isRedLoader ? loaderSupply.redCups : loaderSupply.blueCups} cups left).`;
+            loadedCup = true;
           }
+
+          cooldown = 0.35;
+          const remP = isRedLoader ? loaderSupply.redPins : loaderSupply.bluePins;
+          const remC = isRedLoader ? loaderSupply.redCups : loaderSupply.blueCups;
+          lastActionNote =
+            loadedPin && loadedCup
+              ? `Match loaded Pin + Cup pair (${remP} pins, ${remC} cups left).`
+              : loadedPin
+                ? `Match loaded Pin (${remP} pins left).`
+                : `Match loaded Cup (${remC} cups left).`;
         } else {
           // Pick up nearest loose floor piece within tight claw reach (10.5")
           let bestIdx = -1;
