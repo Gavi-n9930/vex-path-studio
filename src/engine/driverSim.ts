@@ -418,8 +418,8 @@ function resolveObbCircleCollision(
 }
 
 /**
- * Finds the nearest Goal within scoring reach of the robot's front claw / intake.
- * Shared by simulation scoring (both A/G and LT/B/V claw release!) and 3D target ring rendering.
+ * Finds the nearest Goal directly in front of and right up against the robot's claw.
+ * Requires close physical proximity AND facing alignment (strictly manual, no generous auto-snap).
  */
 export function findTargetGoalForRobot(
   robot: SimRobotState,
@@ -429,7 +429,7 @@ export function findTargetGoalForRobot(
   const fx = Math.sin(rad);
   const fy = Math.cos(rad);
   const halfL = robotCfg.lengthIn / 2;
-  const clawReach = robotCfg.mechanism === 'claw-cascade' ? halfL + 4.5 : halfL + 2.5;
+  const clawReach = robotCfg.mechanism === 'claw-cascade' ? halfL + 4.2 : halfL + 2.4;
   const frontX = robot.x + fx * clawReach;
   const frontY = robot.y + fy * clawReach;
 
@@ -437,10 +437,16 @@ export function findTargetGoalForRobot(
   let bestDist = Infinity;
 
   for (const g of OVERRIDE_GOALS) {
+    const dx = g.x - robot.x;
+    const dy = g.y - robot.y;
+    const distFromCenter = Math.hypot(dx, dy);
+    if (distFromCenter < 1e-4) continue;
+    const facingDot = (dx * fx + dy * fy) / distFromCenter;
+    if (facingDot < 0.72) continue; // Must actually face the Goal (~44° cone)
+
     const distFromFront = Math.hypot(g.x - frontX, g.y - frontY);
-    const distFromCenter = Math.hypot(g.x - robot.x, g.y - robot.y);
-    const maxCenterReach = halfL + g.widthIn * 0.5 + 14.5;
-    if (distFromFront <= 18.5 && distFromCenter <= maxCenterReach) {
+    const maxCenterReach = halfL + g.widthIn * 0.56 + 5.5;
+    if (distFromFront <= 7.8 && distFromCenter <= maxCenterReach) {
       if (distFromFront < bestDist) {
         bestDist = distFromFront;
         bestGoal = g;
@@ -451,7 +457,7 @@ export function findTargetGoalForRobot(
 }
 
 /**
- * Finds an alliance Match Loader within claw/intake reach in front of the robot.
+ * Finds an alliance Match Loader directly in front of and right up against the robot's claw.
  * In Skills mode (<RSC2>), only Red Loaders are active.
  */
 export function findTargetLoaderForRobot(
@@ -474,9 +480,15 @@ export function findTargetLoaderForRobot(
     if (loader.alliance !== allowedAlliance) continue;
     const chuteX = loader.wall === 'left' ? loader.x + loader.depthIn : loader.x - loader.depthIn;
     const chuteY = loader.y;
+    const dx = chuteX - robot.x;
+    const dy = chuteY - robot.y;
+    const distFromCenter = Math.hypot(dx, dy);
+    if (distFromCenter < 1e-4) continue;
+    const facingDot = (dx * fx + dy * fy) / distFromCenter;
+    if (facingDot < 0.7) continue;
+
     const distFromFront = Math.hypot(chuteX - frontX, chuteY - frontY);
-    const distFromCenter = Math.hypot(chuteX - robot.x, chuteY - robot.y);
-    if (distFromFront <= 16.5 && distFromCenter <= halfL + 16.0) {
+    if (distFromFront <= 8.5 && distFromCenter <= halfL + 7.5) {
       if (distFromFront < bestDist) {
         bestDist = distFromFront;
         bestLoader = loader;
@@ -709,7 +721,7 @@ function isRobotTouchingToggle(
   toggle: SimToggleState,
   contactPadIn: number,
 ): boolean {
-  const halfSpan = toggle.lengthIn / 2 + 1.5;
+  const halfSpan = toggle.lengthIn / 2;
   if (toggle.orientation === 'horizontal') {
     const distToWall = Math.abs(toggle.y - robot.y) - extY;
     const alongWall = Math.abs(robot.x - toggle.x);
@@ -920,16 +932,17 @@ export function stepDriverSim(
     }
   };
 
-  // Helper: place held Pin or Cup onto a Goal stack per <SC2> (Pin -> Cup -> Pin -> Cup)
+  // Helper: place held Pin, Cup, or nested Pin+Cup pair onto a Goal stack in ONE press per <SC2>.
+  // Strictly manual: requires the cascade/lift to actually be raised high enough to clear the Goal/stack!
   const tryPlaceOnGoal = (targetGoal: (typeof OVERRIDE_GOALS)[number]): boolean => {
     const existingStack = pieces
       .filter((p) => p.stackedOnGoalId === targetGoal.id && !p.heldByRobot)
       .sort((a, b) => a.stackLevel - b.stackLevel);
     const topPiece = existingStack.length > 0 ? existingStack[existingStack.length - 1] : null;
     const neededKind: 'pin' | 'cup' = !topPiece || topPiece.kind === 'cup' ? 'pin' : 'cup';
-    const chosenId = neededKind === 'pin' ? robot.heldPinId : robot.heldCupId;
+    const firstId = neededKind === 'pin' ? robot.heldPinId : robot.heldCupId;
 
-    if (!chosenId) {
+    if (!firstId) {
       cooldown = 0.25;
       lastActionNote =
         neededKind === 'cup'
@@ -938,33 +951,71 @@ export function stepDriverSim(
       return false;
     }
 
-    clonePieces();
-    const piece = pieces.find((p) => p.id === chosenId);
-    if (!piece) return false;
-
+    // Check physical clearance height — NEVER auto-raise the lift for the driver!
     const nextLevel = existingStack.length + 1;
-    piece.heldByRobot = false;
-    piece.stackedOnGoalId = targetGoal.id;
-    piece.stackLevel = nextLevel;
-    piece.restingOnCupId = null;
-    piece.x = targetGoal.x;
-    piece.y = targetGoal.y;
-    piece.z = computeGoalStackZ(targetGoal.kind, nextLevel, piece.kind);
-    piece.vx = 0;
-    piece.vy = 0;
-    piece.horizontalAngleDeg = undefined;
+    const targetPlacementZ = computeGoalStackZ(targetGoal.kind, nextLevel, neededKind);
+    const requiredLiftIn =
+      targetGoal.kind === 'alliance-red' || targetGoal.kind === 'alliance-blue'
+        ? nextLevel === 1
+          ? 2.0
+          : Math.max(2.0, targetPlacementZ - 2.5)
+        : targetGoal.kind === 'neutral-short'
+          ? nextLevel === 1
+            ? 4.2
+            : Math.max(4.2, targetPlacementZ - 2.5)
+          : nextLevel === 1
+            ? 7.5
+            : Math.max(7.5, targetPlacementZ - 2.5);
 
-    const desiredLevel: 0 | 1 | 2 | 3 =
-      piece.z >= 14
-        ? maxLiftLevel
-        : targetGoal.kind === 'neutral-tall' || piece.z >= 7
-          ? (Math.min(maxLiftLevel, 2) as 2)
-          : 1;
-    robot.liftTargetLevel = desiredLevel;
+    if (robot.liftHeightIn < requiredLiftIn) {
+      cooldown = 0.25;
+      lastActionNote = `Cascade too low (${robot.liftHeightIn.toFixed(1)}" < ${requiredLiftIn.toFixed(1)}") — raise lift (RB / Shift) manually to clear this Goal.`;
+      return false;
+    }
+
+    clonePieces();
+    const firstPiece = pieces.find((p) => p.id === firstId);
+    if (!firstPiece) return false;
+
+    // Place first piece onto Goal
+    firstPiece.heldByRobot = false;
+    firstPiece.stackedOnGoalId = targetGoal.id;
+    firstPiece.stackLevel = nextLevel;
+    firstPiece.restingOnCupId = null;
+    firstPiece.x = targetGoal.x;
+    firstPiece.y = targetGoal.y;
+    firstPiece.z = targetPlacementZ;
+    firstPiece.vx = 0;
+    firstPiece.vy = 0;
+    firstPiece.horizontalAngleDeg = undefined;
+
+    if (firstPiece.id === robot.heldPinId) robot.heldPinId = null;
+    if (firstPiece.id === robot.heldCupId) robot.heldCupId = null;
+
+    // If holding BOTH a Pin and a Cup together, seat the nested companion piece right on top in the SAME press!
+    const secondId = neededKind === 'pin' ? robot.heldCupId : robot.heldPinId;
+    let placedPair = false;
+    if (secondId) {
+      const secondPiece = pieces.find((p) => p.id === secondId);
+      if (secondPiece) {
+        const secondLevel = nextLevel + 1;
+        secondPiece.heldByRobot = false;
+        secondPiece.stackedOnGoalId = targetGoal.id;
+        secondPiece.stackLevel = secondLevel;
+        secondPiece.restingOnCupId = null;
+        secondPiece.x = targetGoal.x;
+        secondPiece.y = targetGoal.y;
+        secondPiece.z = computeGoalStackZ(targetGoal.kind, secondLevel, secondPiece.kind);
+        secondPiece.vx = 0;
+        secondPiece.vy = 0;
+        secondPiece.horizontalAngleDeg = undefined;
+        if (secondPiece.id === robot.heldPinId) robot.heldPinId = null;
+        if (secondPiece.id === robot.heldCupId) robot.heldCupId = null;
+        placedPair = true;
+      }
+    }
+
     robot.clawOpen = 0.95;
-
-    if (piece.id === robot.heldPinId) robot.heldPinId = null;
-    if (piece.id === robot.heldCupId) robot.heldCupId = null;
     cooldown = 0.3;
 
     const goalLabel =
@@ -973,121 +1024,162 @@ export function stepDriverSim(
         : targetGoal.kind.startsWith('alliance')
           ? 'Alliance Goal'
           : 'Short Neutral Goal';
-    lastActionNote = `Seated ${
-      piece.kind === 'pin' ? `${piece.pinColor ?? 'yellow'} Pin` : 'Cup'
-    } on ${goalLabel} (Level ${nextLevel}).`;
+    lastActionNote = placedPair
+      ? `Seated nested Pin + Cup together on ${goalLabel} (Levels ${nextLevel}–${nextLevel + 1}).`
+      : `Seated ${
+          firstPiece.kind === 'pin' ? `${firstPiece.pinColor ?? 'yellow'} Pin` : 'Cup'
+        } on ${goalLabel} (Level ${nextLevel}).`;
     return true;
   };
 
-  // 1. Intake / Claw Grab (Match Loader priority when lined up at Loader, else nearest floor piece)
+  // 1. Intake / Claw Grab (STRICTLY requires cascade lowered to Floor <= 3.5" — cannot grab floor pieces from high stages!)
   if (input.intake) {
     robot.intakeSpin = (robot.intakeSpin + dt * 14) % (Math.PI * 2);
     if (!robot.heldPinId || !robot.heldCupId) {
-      const targetLoader = findTargetLoaderForRobot(robot, robotCfg, state.timerMode);
-      const loaderAlliance = targetLoader?.alliance ?? null;
-      const availPins = loaderAlliance === 'red' ? loaderSupply.redPins : loaderAlliance === 'blue' ? loaderSupply.bluePins : 0;
-      const availCups = loaderAlliance === 'red' ? loaderSupply.redCups : loaderAlliance === 'blue' ? loaderSupply.blueCups : 0;
-
-      if (targetLoader && cooldown <= 0 && ((!robot.heldPinId && availPins > 0) || (!robot.heldCupId && availCups > 0))) {
-        clonePieces();
-        loaderSupply = { ...loaderSupply };
-        if (!robot.heldPinId && availPins > 0) {
-          const newId = `ml-pin-${Math.round(elapsedSec * 1000)}-${pieces.length}`;
-          const isRedLoader = targetLoader.alliance === 'red';
-          // In Skills (<RSC4>), 3 red/yellow + 4 blue/yellow pins; in Match, 10 alliance/yellow + 1 yellow/yellow
-          let pinTop: PinHalfColor = isRedLoader ? 'red' : 'blue';
-          if (state.timerMode === 'skills') {
-            pinTop = loaderSupply.redPins <= 4 ? 'blue' : 'red';
-          } else if (availPins === 1) {
-            pinTop = 'yellow';
-          }
-          pieces.push({
-            id: newId,
-            kind: 'pin',
-            x: frontX,
-            y: frontY,
-            z: robot.liftHeightIn + 3.2,
-            vx: 0,
-            vy: 0,
-            pinColor: pinTop,
-            pinBottomColor: 'yellow',
-            stackedOnGoalId: null,
-            stackLevel: 0,
-            restingOnCupId: null,
-            heldByRobot: true,
-          });
-          if (isRedLoader) loaderSupply.redPins--;
-          else loaderSupply.bluePins--;
-          robot.heldPinId = newId;
+      if (robot.liftHeightIn > 3.5) {
+        if (cooldown <= 0) {
           cooldown = 0.35;
-          lastActionNote = `Match loaded ${pinTop}/yellow Pin (${isRedLoader ? loaderSupply.redPins : loaderSupply.bluePins} pins left).`;
-        } else if (!robot.heldCupId && availCups > 0) {
-          const newId = `ml-cup-${Math.round(elapsedSec * 1000)}-${pieces.length}`;
-          const isRedLoader = targetLoader.alliance === 'red';
-          const orientation: 'clear-up' | 'gray-up' = availCups % 2 === 0 ? 'clear-up' : 'gray-up';
-          pieces.push({
-            id: newId,
-            kind: 'cup',
-            x: frontX,
-            y: frontY,
-            z: robot.liftHeightIn + 1.2,
-            vx: 0,
-            vy: 0,
-            cupOrientation: orientation,
-            stackedOnGoalId: null,
-            stackLevel: 0,
-            restingOnCupId: null,
-            heldByRobot: true,
-          });
-          if (isRedLoader) loaderSupply.redCups--;
-          else loaderSupply.blueCups--;
-          robot.heldCupId = newId;
-          cooldown = 0.35;
-          lastActionNote = `Match loaded ${orientation} Cup (${isRedLoader ? loaderSupply.redCups : loaderSupply.blueCups} cups left).`;
+          lastActionNote = `Cascade is raised (${robot.liftHeightIn.toFixed(1)}") — lower to Floor (LB) to grab pieces.`;
         }
       } else {
-        // Pick up nearest loose floor piece (prioritize elevated Pin nested on top of a Cup!)
-        let bestIdx = -1;
-        let bestScore = 15.5;
-        for (let i = 0; i < pieces.length; i++) {
-          const p = pieces[i];
-          if (p.heldByRobot || p.stackedOnGoalId) continue;
-          if (p.kind === 'pin' && robot.heldPinId) continue;
-          if (p.kind === 'cup' && robot.heldCupId) continue;
-          const d = Math.hypot(p.x - frontX, p.y - frontY);
-          if (d >= 15.5) continue;
-          // Prefer top Pin slightly over the Cup directly beneath it
-          const priorityScore = p.restingOnCupId ? d - 0.5 : d;
-          if (priorityScore < bestScore) {
-            bestScore = priorityScore;
-            bestIdx = i;
-          }
-        }
-        if (bestIdx >= 0) {
+        const targetLoader = findTargetLoaderForRobot(robot, robotCfg, state.timerMode);
+        const loaderAlliance = targetLoader?.alliance ?? null;
+        const availPins =
+          loaderAlliance === 'red' ? loaderSupply.redPins : loaderAlliance === 'blue' ? loaderSupply.bluePins : 0;
+        const availCups =
+          loaderAlliance === 'red' ? loaderSupply.redCups : loaderAlliance === 'blue' ? loaderSupply.blueCups : 0;
+
+        if (
+          targetLoader &&
+          cooldown <= 0 &&
+          ((!robot.heldPinId && availPins > 0) || (!robot.heldCupId && availCups > 0))
+        ) {
           clonePieces();
-          const picked = pieces[bestIdx];
-          picked.heldByRobot = true;
-          picked.restingOnCupId = null;
-          picked.vx = 0;
-          picked.vy = 0;
-          picked.horizontalAngleDeg = undefined;
-          // If a Cup was picked up from under a resting Pin, drop that Pin cleanly to floor z = 0
-          if (picked.kind === 'cup') {
-            for (const other of pieces) {
-              if (other.restingOnCupId === picked.id) {
-                other.restingOnCupId = null;
-                other.z = 0;
+          loaderSupply = { ...loaderSupply };
+          if (!robot.heldPinId && availPins > 0) {
+            const newId = `ml-pin-${Math.round(elapsedSec * 1000)}-${pieces.length}`;
+            const isRedLoader = targetLoader.alliance === 'red';
+            let pinTop: PinHalfColor = isRedLoader ? 'red' : 'blue';
+            if (state.timerMode === 'skills') {
+              pinTop = loaderSupply.redPins <= 4 ? 'blue' : 'red';
+            } else if (availPins === 1) {
+              pinTop = 'yellow';
+            }
+            pieces.push({
+              id: newId,
+              kind: 'pin',
+              x: frontX,
+              y: frontY,
+              z: robot.liftHeightIn + 3.2,
+              vx: 0,
+              vy: 0,
+              pinColor: pinTop,
+              pinBottomColor: 'yellow',
+              stackedOnGoalId: null,
+              stackLevel: 0,
+              restingOnCupId: null,
+              heldByRobot: true,
+            });
+            if (isRedLoader) loaderSupply.redPins--;
+            else loaderSupply.bluePins--;
+            robot.heldPinId = newId;
+            cooldown = 0.35;
+            lastActionNote = `Match loaded ${pinTop}/yellow Pin (${isRedLoader ? loaderSupply.redPins : loaderSupply.bluePins} pins left).`;
+          } else if (!robot.heldCupId && availCups > 0) {
+            const newId = `ml-cup-${Math.round(elapsedSec * 1000)}-${pieces.length}`;
+            const isRedLoader = targetLoader.alliance === 'red';
+            const orientation: 'clear-up' | 'gray-up' = availCups % 2 === 0 ? 'clear-up' : 'gray-up';
+            pieces.push({
+              id: newId,
+              kind: 'cup',
+              x: frontX,
+              y: frontY,
+              z: robot.liftHeightIn + 1.2,
+              vx: 0,
+              vy: 0,
+              cupOrientation: orientation,
+              stackedOnGoalId: null,
+              stackLevel: 0,
+              restingOnCupId: null,
+              heldByRobot: true,
+            });
+            if (isRedLoader) loaderSupply.redCups--;
+            else loaderSupply.blueCups--;
+            robot.heldCupId = newId;
+            cooldown = 0.35;
+            lastActionNote = `Match loaded ${orientation} Cup (${isRedLoader ? loaderSupply.redCups : loaderSupply.blueCups} cups left).`;
+          }
+        } else {
+          // Pick up nearest loose floor piece within tight claw reach (10.5")
+          let bestIdx = -1;
+          let bestScore = 10.5;
+          for (let i = 0; i < pieces.length; i++) {
+            const p = pieces[i];
+            if (p.heldByRobot || p.stackedOnGoalId) continue;
+            if (p.kind === 'pin' && robot.heldPinId) continue;
+            if (p.kind === 'cup' && robot.heldCupId) continue;
+            const d = Math.hypot(p.x - frontX, p.y - frontY);
+            if (d >= 10.5) continue;
+            const priorityScore = p.restingOnCupId ? d - 0.5 : d;
+            if (priorityScore < bestScore) {
+              bestScore = priorityScore;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx >= 0) {
+            clonePieces();
+            const picked = pieces[bestIdx];
+            const companionCupId = picked.kind === 'pin' ? picked.restingOnCupId : null;
+            const companionPin =
+              picked.kind === 'cup'
+                ? pieces.find((o) => o.restingOnCupId === picked.id && !o.heldByRobot && !o.stackedOnGoalId) ?? null
+                : null;
+
+            picked.heldByRobot = true;
+            picked.restingOnCupId = null;
+            picked.vx = 0;
+            picked.vy = 0;
+            picked.horizontalAngleDeg = undefined;
+
+            if (picked.kind === 'pin') {
+              robot.heldPinId = picked.id;
+              // If this Pin was nested on a floor Cup and we don't hold a Cup yet, grab BOTH together in ONE press!
+              if (companionCupId && !robot.heldCupId) {
+                const cup = pieces.find((o) => o.id === companionCupId && !o.heldByRobot && !o.stackedOnGoalId);
+                if (cup) {
+                  cup.heldByRobot = true;
+                  cup.vx = 0;
+                  cup.vy = 0;
+                  robot.heldCupId = cup.id;
+                  lastActionNote = 'Claw grabbed nested Pin + Cup pair together.';
+                } else {
+                  lastActionNote = `Claw grabbed ${picked.pinColor ?? 'yellow'} Pin.`;
+                }
+              } else {
+                const halvesLabel =
+                  picked.pinBottomColor && picked.pinBottomColor !== picked.pinColor
+                    ? `${picked.pinColor}/${picked.pinBottomColor}`
+                    : (picked.pinColor ?? 'yellow');
+                lastActionNote = `Claw grabbed ${halvesLabel} Pin.`;
+              }
+            } else {
+              robot.heldCupId = picked.id;
+              // If a Pin was nested on this floor Cup and we don't hold a Pin yet, grab BOTH together in ONE press!
+              if (companionPin && !robot.heldPinId) {
+                companionPin.heldByRobot = true;
+                companionPin.restingOnCupId = null;
+                companionPin.vx = 0;
+                companionPin.vy = 0;
+                robot.heldPinId = companionPin.id;
+                lastActionNote = 'Claw grabbed nested Pin + Cup pair together.';
+              } else {
+                if (companionPin) {
+                  companionPin.restingOnCupId = null;
+                  companionPin.z = 0;
+                }
+                lastActionNote = `Claw grabbed ${picked.cupOrientation === 'clear-up' ? 'clear-up' : 'gray-up'} Cup.`;
               }
             }
-            robot.heldCupId = picked.id;
-            lastActionNote = `Claw grabbed ${picked.cupOrientation === 'clear-up' ? 'clear-up' : 'gray-up'} Cup.`;
-          } else {
-            robot.heldPinId = picked.id;
-            const halvesLabel =
-              picked.pinBottomColor && picked.pinBottomColor !== picked.pinColor
-                ? `${picked.pinColor}/${picked.pinBottomColor}`
-                : (picked.pinColor ?? 'yellow');
-            lastActionNote = `Claw grabbed ${halvesLabel} Pin.`;
           }
         }
       }
@@ -1095,13 +1187,12 @@ export function stepDriverSim(
   }
 
   // 2. Deactivate / Open Claw (LT/B/V) OR Stack Button (A/G):
-  // If lined up with a Goal, BOTH buttons seat the piece directly onto the Goal!
+  // If right up against and facing a Goal, seats held piece (or nested Pin+Cup pair) onto the Goal if lift clears it!
   if ((input.score || input.outtake) && cooldown <= 0 && (robot.heldPinId || robot.heldCupId)) {
     const targetGoal = findTargetGoalForRobot(robot, robotCfg);
     if (targetGoal) {
       tryPlaceOnGoal(targetGoal);
     } else if (input.outtake) {
-      // Not at a Goal: open claw and release piece(s) gently in front of the robot without overlapping each other
       clonePieces();
       let offsetIdx = 0;
       for (const p of pieces) {
@@ -1123,7 +1214,6 @@ export function stepDriverSim(
       cooldown = 0.25;
       lastActionNote = 'Claw opened — released piece onto floor.';
     } else {
-      // Pressed A/G away from a Goal: set down one piece cleanly in front of robot
       clonePieces();
       const targetId = robot.heldPinId ?? robot.heldCupId;
       const piece = pieces.find((p) => p.id === targetId);
@@ -1138,13 +1228,13 @@ export function stepDriverSim(
         if (piece.id === robot.heldPinId) robot.heldPinId = null;
         if (piece.id === robot.heldCupId) robot.heldCupId = null;
         cooldown = 0.25;
-        lastActionNote = 'Placed piece on floor (drive up to a Goal until it highlights green to stack).';
+        lastActionNote = 'Placed piece on floor (drive directly up to a Goal until it highlights green).';
       }
     }
   }
 
-  // 3. Passive 3-State Wall Toggles (Yellow -> Red -> Blue -> Yellow) — NEVER auto-flip from proximity!
-  const contactPad = robotCfg.mechanism === 'toggle-arm' ? 3.2 : 2.4;
+  // 3. Passive 3-State Wall Toggles (Yellow -> Red -> Blue -> Yellow) — STRICTLY tight wall contact, NEVER auto-flips!
+  const contactPad = robotCfg.mechanism === 'toggle-arm' ? 1.8 : 1.2;
   let togglesDirty = false;
   const nextToggles = toggles.map((t) => {
     const prevTouching = t.touchingRobot;
