@@ -93,6 +93,7 @@ export function DriverPracticePanel({ drivetrain }: DriverPracticePanelProps) {
     speedIps: 0,
     liftLevel: simRef.current.robot.liftTargetLevel,
     clawOpen: simRef.current.robot.clawOpen,
+    clawFlipped: simRef.current.robot.clawFlipped,
     holdingPin: Boolean(simRef.current.robot.heldPinId),
     holdingCup: Boolean(simRef.current.robot.heldCupId),
     timeRemainingSec: simRef.current.timeRemainingSec,
@@ -127,6 +128,7 @@ export function DriverPracticePanel({ drivetrain }: DriverPracticePanelProps) {
         speedIps: 0,
         liftLevel: 0,
         clawOpen: simRef.current.robot.clawOpen,
+        clawFlipped: false,
         holdingPin: Boolean(simRef.current.robot.heldPinId),
         holdingCup: Boolean(simRef.current.robot.heldCupId),
         timeRemainingSec: simRef.current.timeRemainingSec,
@@ -270,6 +272,7 @@ export function DriverPracticePanel({ drivetrain }: DriverPracticePanelProps) {
           speedIps: Math.hypot(cur.robot.vx, cur.robot.vy),
           liftLevel: cur.robot.liftTargetLevel,
           clawOpen: cur.robot.clawOpen,
+          clawFlipped: cur.robot.clawFlipped,
           holdingPin: Boolean(cur.robot.heldPinId),
           holdingCup: Boolean(cur.robot.heldCupId),
           timeRemainingSec: cur.timeRemainingSec,
@@ -306,7 +309,7 @@ export function DriverPracticePanel({ drivetrain }: DriverPracticePanelProps) {
         : hud.liftLevel === 1
           ? 'Short Goal'
           : 'Floor';
-  const clawLabel = hud.clawOpen < 0.35 ? 'Clamped' : 'Open';
+  const clawLabel = `${hud.clawOpen < 0.35 ? 'Clamped' : 'Open'}${hud.clawFlipped ? ' · 180°' : ''}`;
 
   return (
     <div className="practice-layout">
@@ -486,8 +489,8 @@ export function DriverPracticePanel({ drivetrain }: DriverPracticePanelProps) {
             </div>
 
             <div className="gamepad-legend">
-              <div><strong>Xbox:</strong> L/R Sticks Drive &middot; <code>RT</code> Grab / Match Load &middot; <code>LT/B</code> or <code>A</code> Release / Stack on Goal &middot; <code>X</code> Rotate Toggle Y/R/B (at wall) &middot; <code>LB/RB</code> Cascade &middot; <code>Y</code> Camera &middot; <code>Start</code> Timer &middot; <code>Back</code> Reset</div>
-              <div><strong>Keyboard:</strong> <code>WASD</code>/Arrows Drive &middot; <code>Q/E</code> Strafe (X-Drive) &middot; <code>Space/F</code> Grab / Load &middot; <code>V</code> or <code>G</code> Release / Stack &middot; <code>T</code> Toggle Y/R/B (at wall) &middot; <code>Shift</code> Cascade &middot; <code>C</code> Camera &middot; <code>R</code> Reset</div>
+              <div><strong>Xbox:</strong> L/R Sticks Drive &middot; <code>RT</code> Grab / Load &middot; <code>LT/B</code> or <code>A</code> Release / Stack &middot; <code>R3/D-Up</code> Flip Claw 180° &middot; <code>X</code> Toggle Y/R/B &middot; <code>LB/RB</code> Cascade &middot; <code>Y</code> Camera &middot; <code>Start</code> Timer &middot; <code>Back</code> Reset</div>
+              <div><strong>Keyboard:</strong> <code>WASD</code>/Arrows Drive &middot; <code>Q/E</code> Strafe &middot; <code>Space/F</code> Grab / Load &middot; <code>V/G</code> Release / Stack &middot; <code>X</code> Flip Claw 180° &middot; <code>T</code> Toggle Y/R/B &middot; <code>Shift</code> Cascade &middot; <code>C</code> Camera &middot; <code>R</code> Reset</div>
             </div>
           </div>
         </section>

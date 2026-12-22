@@ -125,84 +125,87 @@ export function useGamepad(enabled: boolean) {
     let outtake = false;
     let score = false;
     let flipToggle = false;
-    let liftUp = false;
-    let liftDown = false;
+  let liftUp = false;
+  let liftDown = false;
+  let flipClaw = false;
 
-    // Keyboard fallback axes & actions
-    if (keys.has('KeyW') || keys.has('ArrowUp')) leftY += 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) leftY -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) rightX += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) rightX -= 1;
-    if (keys.has('KeyE')) leftX += 1;
-    if (keys.has('KeyQ')) leftX -= 1;
-    if (keys.has('Space') || keys.has('KeyF')) intake = true;
-    if (keys.has('KeyV')) outtake = true;
-    if (keys.has('KeyG') || keys.has('Enter')) score = true;
-    if (keys.has('KeyT')) flipToggle = true;
-    if (keys.has('ShiftLeft') || keys.has('ShiftRight')) liftUp = true;
+  // Keyboard fallback axes & actions
+  if (keys.has('KeyW') || keys.has('ArrowUp')) leftY += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) leftY -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) rightX += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) rightX -= 1;
+  if (keys.has('KeyE')) leftX += 1;
+  if (keys.has('KeyQ')) leftX -= 1;
+  if (keys.has('Space') || keys.has('KeyF')) intake = true;
+  if (keys.has('KeyV')) outtake = true;
+  if (keys.has('KeyG') || keys.has('Enter')) score = true;
+  if (keys.has('KeyT')) flipToggle = true;
+  if (keys.has('ShiftLeft') || keys.has('ShiftRight')) liftUp = true;
+  if (keys.has('KeyX')) flipClaw = true;
 
-    // Standard Xbox controller polling
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = pads.find((gp): gp is Gamepad => Boolean(gp && gp.connected)) ?? null;
-    const activeButtons: string[] = [];
+  // Standard Xbox controller polling
+  const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+  const pad = pads.find((gp): gp is Gamepad => Boolean(gp && gp.connected)) ?? null;
+  const activeButtons: string[] = [];
 
-    if (pad) {
-      const gpLx = pad.axes[0] ?? 0;
-      const gpLy = -(pad.axes[1] ?? 0);
-      const gpRx = pad.axes[2] ?? 0;
-      const gpRy = -(pad.axes[3] ?? 0);
+  if (pad) {
+    const gpLx = pad.axes[0] ?? 0;
+    const gpLy = -(pad.axes[1] ?? 0);
+    const gpRx = pad.axes[2] ?? 0;
+    const gpRy = -(pad.axes[3] ?? 0);
 
-      if (Math.abs(gpLx) > Math.abs(leftX)) leftX = gpLx;
-      if (Math.abs(gpLy) > Math.abs(leftY)) leftY = gpLy;
-      if (Math.abs(gpRx) > Math.abs(rightX)) rightX = gpRx;
-      if (Math.abs(gpRy) > Math.abs(rightY)) rightY = gpRy;
+    if (Math.abs(gpLx) > Math.abs(leftX)) leftX = gpLx;
+    if (Math.abs(gpLy) > Math.abs(leftY)) leftY = gpLy;
+    if (Math.abs(gpRx) > Math.abs(rightX)) rightX = gpRx;
+    if (Math.abs(gpRy) > Math.abs(rightY)) rightY = gpRy;
 
-      const pressed = (idx: number) => Boolean(pad.buttons[idx]?.pressed || (pad.buttons[idx]?.value ?? 0) > 0.35);
+    const pressed = (idx: number) => Boolean(pad.buttons[idx]?.pressed || (pad.buttons[idx]?.value ?? 0) > 0.35);
 
-      if (pressed(7)) intake = true; // RT
-      if (pressed(6) || pressed(1)) outtake = true; // LT / B
-      if (pressed(0)) score = true; // A
-      if (pressed(2)) flipToggle = true; // X
-      if (pressed(5)) liftUp = true; // RB
-      if (pressed(4)) liftDown = true; // LB
+    if (pressed(7)) intake = true; // RT
+    if (pressed(6) || pressed(1)) outtake = true; // LT / B
+    if (pressed(0)) score = true; // A
+    if (pressed(2)) flipToggle = true; // X
+    if (pressed(5)) liftUp = true; // RB
+    if (pressed(4)) liftDown = true; // LB
+    if (pressed(11) || pressed(12)) flipClaw = true; // R3 or D-Pad Up
 
-      // Rising-edge detection for Y (camera), Start (timer), Back (reset)
-      const isEdge = (idx: number) => {
-        const now = pressed(idx);
-        const was = Boolean(prevBtnRef.current[idx]);
-        prevBtnRef.current[idx] = now;
-        return now && !was;
-      };
-      if (isEdge(3)) edgeActionsRef.current.cycleCamera = true;
-      if (isEdge(9)) edgeActionsRef.current.toggleTimer = true;
-      if (isEdge(8)) edgeActionsRef.current.resetField = true;
+    // Rising-edge detection for Y (camera), Start (timer), Back (reset)
+    const isEdge = (idx: number) => {
+      const now = pressed(idx);
+      const was = Boolean(prevBtnRef.current[idx]);
+      prevBtnRef.current[idx] = now;
+      return now && !was;
+    };
+    if (isEdge(3)) edgeActionsRef.current.cycleCamera = true;
+    if (isEdge(9)) edgeActionsRef.current.toggleTimer = true;
+    if (isEdge(8)) edgeActionsRef.current.resetField = true;
 
-      for (const [idxStr, name] of Object.entries(XBOX_BUTTON_NAMES)) {
-        if (pressed(Number(idxStr))) activeButtons.push(name);
-      }
-
-      const nowMs = performance.now();
-      if (nowMs - lastDiagPushRef.current > 65) {
-        lastDiagPushRef.current = nowMs;
-        setDiagnostics({
-          connected: true,
-          controllerName: pad.id || 'Xbox Controller',
-          leftX: gpLx,
-          leftY: gpLy,
-          rightX: gpRx,
-          rightY: gpRy,
-          activeButtons,
-        });
-      }
-    } else {
-      const nowMs = performance.now();
-      if (nowMs - lastDiagPushRef.current > 200) {
-        lastDiagPushRef.current = nowMs;
-        setDiagnostics((prev) => (prev.connected ? DEFAULT_DIAG : prev));
-      }
+    for (const [idxStr, name] of Object.entries(XBOX_BUTTON_NAMES)) {
+      if (pressed(Number(idxStr))) activeButtons.push(name);
     }
 
-    return { leftX, leftY, rightX, rightY, intake, outtake, score, flipToggle, liftUp, liftDown };
+    const nowMs = performance.now();
+    if (nowMs - lastDiagPushRef.current > 65) {
+      lastDiagPushRef.current = nowMs;
+      setDiagnostics({
+        connected: true,
+        controllerName: pad.id || 'Xbox Controller',
+        leftX: gpLx,
+        leftY: gpLy,
+        rightX: gpRx,
+        rightY: gpRy,
+        activeButtons,
+      });
+    }
+  } else {
+    const nowMs = performance.now();
+    if (nowMs - lastDiagPushRef.current > 200) {
+      lastDiagPushRef.current = nowMs;
+      setDiagnostics((prev) => (prev.connected ? DEFAULT_DIAG : prev));
+    }
+  }
+
+  return { leftX, leftY, rightX, rightY, intake, outtake, score, flipToggle, liftUp, liftDown, flipClaw };
   }, []);
 
   const consumeEdgeActions = useCallback((): EdgeActions => {

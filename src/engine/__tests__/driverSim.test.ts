@@ -267,6 +267,51 @@ describe('Driver Practice simulation engine', () => {
     expect(state.loaderSupply.redCups).toBe(9);
   });
 
+  it('flips held Pin halves, Cup orientation, and stack order 180° via the flipping motor claw', () => {
+    const cfg = PRACTICE_ROBOT_PRESETS[0];
+    let state = createInitialDriverSimState(cfg, 'skills');
+    // Starts with red/yellow Preload Pin -> flip claw swaps top/bottom to yellow/red!
+    state = stepDriverSim(state, { ...IDLE_INPUT, flipClaw: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(state.robot.clawFlipped).toBe(true);
+    const preload = state.pieces.find((p) => p.id === 'preload-pin-red')!;
+    expect(preload.pinColor).toBe('yellow');
+    expect(preload.pinBottomColor).toBe('red');
+
+    // Clear preload, grab a Cup (gray-up) + Pin pair at Floor, then flip claw 180°
+    let s2 = createInitialDriverSimState(cfg, 'skills');
+    const wallPin = s2.pieces.find((p) => p.id === 'pin-wall-n-w')!;
+    const wallCup = s2.pieces.find((p) => p.id === 'cup-n-w-2')!;
+    s2 = {
+      ...s2,
+      pieces: s2.pieces.filter((p) => p.id !== 'preload-pin-red'),
+      robot: { ...s2.robot, heldPinId: null, x: wallPin.x, y: wallPin.y - 12, headingDeg: 0, liftHeightIn: 0, liftTargetLevel: 0 },
+    };
+    s2 = stepDriverSim(s2, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(s2.pieces.find((p) => p.id === wallCup.id)!.cupOrientation).toBe('gray-up');
+
+    // Flip claw 180° -> Cup becomes clear-up AND sits on TOP of the Pin!
+    s2 = { ...s2, actionCooldownSec: 0 };
+    s2 = stepDriverSim(s2, { ...IDLE_INPUT, flipClaw: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    s2 = stepDriverSim(s2, IDLE_INPUT, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(s2.robot.clawFlipped).toBe(true);
+    expect(s2.pieces.find((p) => p.id === wallCup.id)!.cupOrientation).toBe('clear-up');
+    expect(s2.pieces.find((p) => p.id === wallCup.id)!.z).toBeGreaterThan(
+      s2.pieces.find((p) => p.id === wallPin.id)!.z,
+    );
+
+    // Now that Pin is on the bottom, we CAN seat the pair directly onto an EMPTY Goal (-48, -24) at Stage 1!
+    s2 = {
+      ...s2,
+      actionCooldownSec: 0,
+      robot: { ...s2.robot, x: -48, y: -36.5, headingDeg: 0, liftHeightIn: 5.5, liftTargetLevel: 1 },
+    };
+    s2 = stepDriverSim(s2, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(s2.robot.heldPinId).toBeNull();
+    expect(s2.robot.heldCupId).toBeNull();
+    expect(s2.pieces.find((p) => p.id === wallPin.id)!.stackLevel).toBe(1);
+    expect(s2.pieces.find((p) => p.id === wallCup.id)!.stackLevel).toBe(2);
+  });
+
   it('supports 3-stage cascade lift levels and projects all 4 field corners inside viewport', () => {
     const cascadeCfg = PRACTICE_ROBOT_PRESETS[0];
     let state = createInitialDriverSimState(cascadeCfg, 'free');

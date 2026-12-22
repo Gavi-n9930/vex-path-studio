@@ -804,28 +804,43 @@ function drawClawAnd3StageCascade(
     { top: '#475569', sideA: '#334155', sideB: '#1e293b', stroke: 'rgba(0,0,0,0.4)' },
   );
 
-  // Claw wrist manifold & pneumatic cylinder
+  // Claw wrist manifold & 180° V5 Smart Motor wrist rotator
+  const flipRad = (robot.clawFlipAngleDeg * Math.PI) / 180;
+  const wristColor = robot.clawFlipped
+    ? { top: '#f59e0b', sideA: '#d97706', sideB: '#92400e', stroke: 'rgba(0,0,0,0.45)' }
+    : { top: '#cbd5e1', sideA: '#64748b', sideB: '#334155', stroke: 'rgba(0,0,0,0.45)' };
   drawBox3D(
     ctx,
     cam,
     makeOrientedRectCorners(wristX, wristY, clawZ, 2.5, 1.15, robot.headingDeg),
     1.8,
-    { top: '#cbd5e1', sideA: '#64748b', sideB: '#334155', stroke: 'rgba(0,0,0,0.45)' },
+    wristColor,
+  );
+  // Side-mounted V5 Smart Motor housing driving the 180° wrist flip
+  const motorX = wristX + rx * 2.15;
+  const motorY = wristY + ry * 2.15;
+  drawBox3D(
+    ctx,
+    cam,
+    makeOrientedRectCorners(motorX, motorY, clawZ + 0.15, 0.9, 1.2, robot.headingDeg),
+    1.5,
+    { top: '#1e293b', sideA: '#0f172a', sideB: '#020617', stroke: '#22c55e' },
   );
 
   // Articulated Left & Right Claw Jaws that spread open/close with robot.clawOpen
-  const jawSpread = 1.65 + robot.clawOpen * 1.95; // 1.8" closed around piece, 3.6" wide open
-  const jawAngle = robot.clawOpen * 22; // degrees splayed outward when open
+  // and subtly roll visually during the 180° wrist flip transition
+  const flipZOffset = Math.sin(flipRad) * 0.7;
+  const jawSpread = 1.65 + robot.clawOpen * 1.95;
+  const jawAngle = robot.clawOpen * 22;
   const jawReach = halfL + 3.45;
   for (const side of [-1, 1] as const) {
     const jx = robot.x + fx * jawReach + rx * side * jawSpread;
     const jy = robot.y + fy * jawReach + ry * side * jawSpread;
     const jHeading = robot.headingDeg + side * jawAngle;
-    // Aluminum jaw finger
     drawBox3D(
       ctx,
       cam,
-      makeOrientedRectCorners(jx, jy, clawZ + 0.1, 0.52, 2.45, jHeading),
+      makeOrientedRectCorners(jx, jy, clawZ + 0.1 + side * flipZOffset, 0.52, 2.45, jHeading),
       1.55,
       { top: '#e2e8f0', sideA: '#94a3b8', sideB: '#475569', stroke: 'rgba(15,23,42,0.45)' },
     );
@@ -1202,8 +1217,9 @@ export function renderDriverPracticeFrame(
 
     let sortDepth: number;
     if (piece.heldByRobot) {
-      // Held Cup draws first, held Pin nested above it draws cleanly on top
-      sortDepth = depthOf(state.robot.x, state.robot.y, 2.5) - 1.2 - (piece.kind === 'pin' ? 0.25 : 0);
+      // Draw bottom held piece first and top held piece on top, respecting 180° claw flip
+      const isTopHeld = state.robot.clawFlipped ? piece.kind === 'cup' : piece.kind === 'pin';
+      sortDepth = depthOf(state.robot.x, state.robot.y, 2.5) - 1.2 - (isTopHeld ? 0.25 : 0);
     } else if (piece.restingOnCupId) {
       // Starting standing Pin nested on top of a floor Cup draws cleanly AFTER the Cup
       sortDepth = depthOf(piece.x, piece.y, 1.5) - 0.35;

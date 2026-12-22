@@ -56,6 +56,7 @@ export interface DriverInput {
   flipToggle: boolean;
   liftUp: boolean;
   liftDown: boolean;
+  flipClaw?: boolean;
 }
 
 export interface SimPiece {
@@ -114,6 +115,10 @@ export interface SimRobotState {
   liftTargetLevel: 0 | 1 | 2 | 3;
   /** 0 = clamped closed, 1 = wide open (used by the real claw mechanism). */
   clawOpen: number;
+  /** True when the motorized 180° flipping wrist is inverted (Pin on bottom / Cup on top). */
+  clawFlipped: boolean;
+  /** Smoothly interpolated wrist rotation angle in degrees (0° normal -> 180° inverted). */
+  clawFlipAngleDeg: number;
   intakeSpin: number;
   heldPinId: string | null;
   heldCupId: string | null;
@@ -721,6 +726,8 @@ export function createInitialDriverSimState(
       liftHeightIn: 0,
       liftTargetLevel: 0,
       clawOpen: 0.08,
+      clawFlipped: false,
+      clawFlipAngleDeg: 0,
       intakeSpin: 0,
       heldPinId: preloadId,
       heldCupId: null,
@@ -935,18 +942,10 @@ export function stepDriverSim(
   const liftSpeed = robotCfg.mechanism === 'claw-cascade' ? 11.5 : 9.0;
   robot.liftHeightIn += (targetZ - robot.liftHeightIn) * (1 - Math.exp(-liftSpeed * dt));
 
-  // Claw open/close animation
+  // Claw open/close & 180° flipping motor wrist animation
   const holdingAny = Boolean(robot.heldPinId || robot.heldCupId);
   const targetClawOpen = input.outtake ? 1.0 : holdingAny ? 0.08 : input.intake ? 0.95 : 0.65;
   robot.clawOpen += (targetClawOpen - robot.clawOpen) * (1 - Math.exp(-16 * dt));
-
-  // Updated forward unit vectors after heading step
-  const nRad = (robot.headingDeg * Math.PI) / 180;
-  const nfx = Math.sin(nRad);
-  const nfy = Math.cos(nRad);
-  const reachPad = robotCfg.mechanism === 'claw-cascade' ? 3.5 : 1.5;
-  const frontX = robot.x + nfx * (halfL + reachPad);
-  const frontY = robot.y + nfy * (halfL + reachPad);
 
   let piecesDirty = false;
   const clonePieces = () => {
@@ -956,8 +955,49 @@ export function stepDriverSim(
     }
   };
 
+  if (input.flipClaw && cooldown <= 0) {
+    robot.clawFlipped = !robot.clawFlipped;
+    cooldown = 0.28;
+    // Physically invert held Pin halves (top <-> bottom) and held Cup (gray-up <-> clear-up)
+    if (robot.heldPinId || robot.heldCupId) {
+      clonePieces();
+      const heldPin = robot.heldPinId ? pieces.find((p) => p.id === robot.heldPinId) : null;
+      const heldCup = robot.heldCupId ? pieces.find((p) => p.id === robot.heldCupId) : null;
+      if (heldPin) {
+        const prevTop = heldPin.pinColor ?? 'yellow';
+        const prevBot = heldPin.pinBottomColor ?? prevTop;
+        heldPin.pinColor = prevBot;
+        heldPin.pinBottomColor = prevTop;
+      }
+      if (heldCup) {
+        heldCup.cupOrientation = heldCup.cupOrientation === 'gray-up' ? 'clear-up' : 'gray-up';
+      }
+      if (heldPin && heldCup) {
+        lastActionNote = robot.clawFlipped
+          ? `Flipped claw 180° — Pin on bottom (${heldPin.pinColor}/${heldPin.pinBottomColor}), Cup on top (${heldCup.cupOrientation}).`
+          : `Flipped claw 0° — Cup on bottom (${heldCup.cupOrientation}), Pin on top (${heldPin.pinColor}/${heldPin.pinBottomColor}).`;
+      } else if (heldPin) {
+        lastActionNote = `Flipped claw 180° — Pin now ${heldPin.pinColor} top / ${heldPin.pinBottomColor} bottom.`;
+      } else if (heldCup) {
+        lastActionNote = `Flipped claw 180° — Cup now ${heldCup.cupOrientation}.`;
+      }
+    } else {
+      lastActionNote = robot.clawFlipped ? 'Claw wrist rotated to 180° (inverted).' : 'Claw wrist returned to 0° (normal).';
+    }
+  }
+  const targetFlipDeg = robot.clawFlipped ? 180 : 0;
+  robot.clawFlipAngleDeg += (targetFlipDeg - robot.clawFlipAngleDeg) * (1 - Math.exp(-14 * dt));
+
+  // Updated forward unit vectors after heading step
+  const nRad = (robot.headingDeg * Math.PI) / 180;
+  const nfx = Math.sin(nRad);
+  const nfy = Math.cos(nRad);
+  const reachPad = robotCfg.mechanism === 'claw-cascade' ? 3.5 : 1.5;
+  const frontX = robot.x + nfx * (halfL + reachPad);
+  const frontY = robot.y + nfy * (halfL + reachPad);
+
   // Helper: place held Pin, Cup, or nested Pin+Cup pair onto a Goal stack in ONE press per <SC2>.
-  // Strictly manual: requires the cascade/lift to actually be raised high enough to clear the Goal/stack!
+  // Strictly manual: respects clawFlipped orientation AND requires cascade height to clear the Goal/stack!
   const tryPlaceOnGoal = (targetGoal: (typeof OVERRIDE_GOALS)[number]): boolean => {
     const existingStack = pieces
       .filter((p) => p.stackedOnGoalId === targetGoal.id && !p.heldByRobot)
@@ -975,15 +1015,22 @@ export function stepDriverSim(
       return false;
     }
 
-    // Physical stacking check (<SC2>):
-    // When holding a Cup (bottom) + Pin (top) together, the Cup is on the bottom!
-    // You CANNOT flip/teleport the Pin through the Cup onto an empty Goal — only a Goal
-    // that already has a Pin on top can receive a Cup-on-bottom + Pin-on-top pair.
-    if (neededKind === 'pin' && robot.heldCupId && robot.heldPinId) {
-      cooldown = 0.25;
-      lastActionNote =
-        'Cup is on the bottom — empty Goal needs a Pin first (stack this Cup+Pin pair onto a Goal with a Pin on top).';
-      return false;
+    // Physical stacking check (<SC2>) respecting the 180° flipping motor claw:
+    // - Normal (clawFlipped = false): Cup is on bottom, Pin is on top -> can stack on a Pin-topped Goal.
+    // - Inverted (clawFlipped = true): Pin is on bottom, Cup is on top -> can stack on an empty / Cup-topped Goal!
+    if (robot.heldCupId && robot.heldPinId) {
+      if (neededKind === 'pin' && !robot.clawFlipped) {
+        cooldown = 0.25;
+        lastActionNote =
+          'Cup is on the bottom — press X (or R3 / D-Up) to flip claw 180° so the Pin is on the bottom!';
+        return false;
+      }
+      if (neededKind === 'cup' && robot.clawFlipped) {
+        cooldown = 0.25;
+        lastActionNote =
+          'Pin is on the bottom — press X (or R3 / D-Up) to flip claw back so the Cup is on the bottom!';
+        return false;
+      }
     }
 
     // Check physical clearance height — NEVER auto-raise the lift for the driver!
@@ -1027,10 +1074,11 @@ export function stepDriverSim(
     if (firstPiece.id === robot.heldPinId) robot.heldPinId = null;
     if (firstPiece.id === robot.heldCupId) robot.heldCupId = null;
 
-    // When placing a Cup (bottom) + Pin (top) pair onto an existing Pin, seat BOTH in ONE press!
+    // Seat the nested companion piece on top in the SAME press!
+    const secondId = neededKind === 'pin' ? robot.heldCupId : robot.heldPinId;
     let placedPair = false;
-    if (neededKind === 'cup' && robot.heldPinId) {
-      const secondPiece = pieces.find((p) => p.id === robot.heldPinId);
+    if (secondId) {
+      const secondPiece = pieces.find((p) => p.id === secondId);
       if (secondPiece) {
         const secondLevel = nextLevel + 1;
         secondPiece.heldByRobot = false;
@@ -1043,7 +1091,8 @@ export function stepDriverSim(
         secondPiece.vx = 0;
         secondPiece.vy = 0;
         secondPiece.horizontalAngleDeg = undefined;
-        robot.heldPinId = null;
+        if (secondPiece.id === robot.heldPinId) robot.heldPinId = null;
+        if (secondPiece.id === robot.heldCupId) robot.heldCupId = null;
         placedPair = true;
       }
     }
@@ -1058,7 +1107,7 @@ export function stepDriverSim(
           ? 'Alliance Goal'
           : 'Short Neutral Goal';
     lastActionNote = placedPair
-      ? `Seated Cup + Pin pair together on ${goalLabel} (Levels ${nextLevel}–${nextLevel + 1}).`
+      ? `Seated ${neededKind === 'pin' ? 'Pin + Cup' : 'Cup + Pin'} pair on ${goalLabel} (Levels ${nextLevel}–${nextLevel + 1}).`
       : `Seated ${
           firstPiece.kind === 'pin' ? `${firstPiece.pinColor ?? 'yellow'} Pin` : 'Cup'
         } on ${goalLabel} (Level ${nextLevel}).`;
@@ -1336,13 +1385,19 @@ export function stepDriverSim(
     const p = pieces[i];
     if (p.heldByRobot) {
       const heldOffset = robotCfg.mechanism === 'claw-cascade' ? halfL + 3.6 : halfL + 2.2;
-      // When holding 1 Pin + 1 Cup together, nest the Pin cleanly ABOVE the Cup (zero clipping!)
-      const heldZ =
-        p.kind === 'cup'
+      // When holding 1 Pin + 1 Cup together, stack order follows the 180° flipping motor claw:
+      // Normal (0°): Cup on bottom, Pin on top. Flipped (180°): Pin on bottom, Cup on top!
+      const heldZ = bothHeld
+        ? robot.clawFlipped
+          ? p.kind === 'pin'
+            ? robot.liftHeightIn + 1.1
+            : robot.liftHeightIn + 4.4
+          : p.kind === 'cup'
+            ? robot.liftHeightIn + 1.1
+            : robot.liftHeightIn + 4.4
+        : p.kind === 'cup'
           ? robot.liftHeightIn + 1.1
-          : bothHeld
-            ? robot.liftHeightIn + 4.4
-            : robot.liftHeightIn + 2.8;
+          : robot.liftHeightIn + 2.8;
       const tx = robot.x + nfx * heldOffset;
       const ty = robot.y + nfy * heldOffset;
       if (Math.abs(p.x - tx) > 0.01 || Math.abs(p.y - ty) > 0.01 || Math.abs(p.z - heldZ) > 0.01) {
