@@ -96,14 +96,6 @@ npm run build      # Production bundle -> dist/
 npm start          # Serve dist/ via Node.js static server
 ```
 
-## GitHub Pages Deployment
-
-This repository includes `.github/workflows/ci.yml` (typecheck, tests, build) and `.github/workflows/deploy.yml` (GitHub Pages deployment using `base: './'`). When you are ready to publish via Pages as well:
-
-1. Switch repository visibility from **Private** to **Public** (Settings → General → Danger Zone).
-2. Under **Settings → Pages**, set **Source** to **GitHub Actions**.
-3. Trigger the **Deploy to GitHub Pages** workflow (or push to `main`).
-
 ---
 
 ## License
