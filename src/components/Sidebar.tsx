@@ -1,9 +1,9 @@
 import type { User } from 'firebase/auth';
-import { ChartIcon, CodeIcon, GaugeIcon, RouteIcon, TrashIcon } from './Icons.tsx';
+import { ChartIcon, CodeIcon, GamepadIcon, GaugeIcon, RouteIcon, TrashIcon } from './Icons.tsx';
 import type { Routine } from '../engine/types.ts';
 import type { SavedRoutineRecord } from '../services/cloudStore.ts';
 
-export type NavTab = 'planner' | 'drivetrain' | 'telemetry' | 'export';
+export type NavTab = 'planner' | 'practice' | 'drivetrain' | 'telemetry' | 'export';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -21,6 +21,7 @@ interface SidebarProps {
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof RouteIcon }[] = [
   { id: 'planner', label: 'Planner', icon: RouteIcon },
+  { id: 'practice', label: 'Practice', icon: GamepadIcon },
   { id: 'drivetrain', label: 'Drivetrain', icon: GaugeIcon },
   { id: 'telemetry', label: 'Telemetry', icon: ChartIcon },
   { id: 'export', label: 'Export', icon: CodeIcon },

@@ -64,6 +64,7 @@ interface FieldCanvasProps {
   drivetrain: DrivetrainConfig;
   routineMode: RoutineMode;
   alliance: AllianceColor;
+  blankField?: boolean;
   currentTime: number;
   isPlaying: boolean;
   playbackRate: 0.5 | 1 | 2;
@@ -604,6 +605,7 @@ export function FieldCanvas({
   drivetrain,
   routineMode,
   alliance,
+  blankField = false,
   currentTime,
   isPlaying,
   playbackRate,
@@ -709,57 +711,105 @@ export function FieldCanvas({
     ctx.fillStyle = pal.frame;
     ctx.fillRect(0, 0, canvasPx, canvasPx);
 
-    // 2. Perimeter rail & checkered GPS strip
-    drawCheckeredPerimeter(ctx, pad, fieldPx);
+    if (blankField) {
+      // Clean blank calibration grid (no game field mat, tape, goals, loaders, or pieces)
+      const bgSurface = isDark ? '#1c1c1e' : '#ffffff';
+      const gridColor = isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(60, 60, 67, 0.10)';
+      const axisColor = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(60, 60, 67, 0.24)';
+      const borderColor = isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(60, 60, 67, 0.22)';
 
-    // 3. Real VEX Anti-Static Gray Foam Tiles (6×6)
-    const tilePx = fieldPx / 6;
-    for (let r = 0; r < 6; r++) {
-      for (let c = 0; c < 6; c++) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? OVERRIDE_COLORS.tileA : OVERRIDE_COLORS.tileB;
-        ctx.fillRect(pad + c * tilePx, pad + r * tilePx, tilePx, tilePx);
-      }
-    }
-    drawTileSeams(ctx, pad, fieldPx);
+      ctx.fillStyle = bgSurface;
+      drawRoundedRect(ctx, pad, pad, fieldPx, fieldPx, 6);
+      ctx.fill();
 
-    // 4. Official Override Field Tape Lines (clipped flush to interior perimeter)
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(pad, pad, fieldPx, fieldPx);
-    ctx.clip();
-
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'miter';
-    for (const seg of OVERRIDE_TAPE_LINES) {
-      if (seg.points.length < 2) continue;
-      const trace = () => {
+      const tilePx = fieldPx / 6;
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 6; i++) {
+        const p = pad + i * tilePx;
         ctx.beginPath();
-        const first = fieldToCanvas(seg.points[0][0], seg.points[0][1]);
-        ctx.moveTo(first.cx, first.cy);
-        for (let i = 1; i < seg.points.length; i++) {
-          const p = fieldToCanvas(seg.points[i][0], seg.points[i][1]);
-          ctx.lineTo(p.cx, p.cy);
-        }
-        if (seg.closed) ctx.closePath();
-      };
-      const wPx = Math.max(1.8, seg.widthIn * pxPerIn);
-      if (seg.color === 'white') {
-        trace();
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
-        ctx.lineWidth = wPx + 1.1;
+        ctx.moveTo(p, pad);
+        ctx.lineTo(p, pad + fieldPx);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(pad, p);
+        ctx.lineTo(pad + fieldPx, p);
         ctx.stroke();
       }
-      trace();
-      ctx.strokeStyle =
-        seg.color === 'red'
-          ? OVERRIDE_COLORS.tapeRed
-          : seg.color === 'blue'
-            ? OVERRIDE_COLORS.tapeBlue
-            : OVERRIDE_COLORS.tapeWhite;
-      ctx.lineWidth = wPx;
+
+      // Subtle dashed center X=0 and Y=0 calibration axes
+      const origin = fieldToCanvas(0, 0);
+      ctx.strokeStyle = axisColor;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(origin.cx, pad);
+      ctx.lineTo(origin.cx, pad + fieldPx);
       ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(pad, origin.cy);
+      ctx.lineTo(pad + fieldPx, origin.cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.25;
+      drawRoundedRect(ctx, pad, pad, fieldPx, fieldPx, 6);
+      ctx.stroke();
+    } else {
+      // 2. Perimeter rail & checkered GPS strip
+      drawCheckeredPerimeter(ctx, pad, fieldPx);
+
+      // 3. Real VEX Anti-Static Gray Foam Tiles (6×6)
+      const tilePx = fieldPx / 6;
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? OVERRIDE_COLORS.tileA : OVERRIDE_COLORS.tileB;
+          ctx.fillRect(pad + c * tilePx, pad + r * tilePx, tilePx, tilePx);
+        }
+      }
+      drawTileSeams(ctx, pad, fieldPx);
+
+      // 4. Official Override Field Tape Lines (clipped flush to interior perimeter)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad, pad, fieldPx, fieldPx);
+      ctx.clip();
+
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
+      for (const seg of OVERRIDE_TAPE_LINES) {
+        if (seg.points.length < 2) continue;
+        const trace = () => {
+          ctx.beginPath();
+          const first = fieldToCanvas(seg.points[0][0], seg.points[0][1]);
+          ctx.moveTo(first.cx, first.cy);
+          for (let i = 1; i < seg.points.length; i++) {
+            const p = fieldToCanvas(seg.points[i][0], seg.points[i][1]);
+            ctx.lineTo(p.cx, p.cy);
+          }
+          if (seg.closed) ctx.closePath();
+        };
+        const wPx = Math.max(1.8, seg.widthIn * pxPerIn);
+        if (seg.color === 'white') {
+          trace();
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
+          ctx.lineWidth = wPx + 1.1;
+          ctx.stroke();
+        }
+        trace();
+        ctx.strokeStyle =
+          seg.color === 'red'
+            ? OVERRIDE_COLORS.tapeRed
+            : seg.color === 'blue'
+              ? OVERRIDE_COLORS.tapeBlue
+              : OVERRIDE_COLORS.tapeWhite;
+        ctx.lineWidth = wPx;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
 
     // Coordinate ticks around the perimeter
     ctx.fillStyle = pal.coord;
@@ -778,27 +828,29 @@ export function FieldCanvas({
       ctx.fillText(`${val}"`, pad - 9, pt.cy);
     }
 
-    // 5. All 4 Wall Toggles & 4 Match Loaders
-    for (const toggle of OVERRIDE_TOGGLES) {
-      drawToggle(ctx, toggle, fieldToCanvas, pxPerIn);
-    }
-    for (const loader of OVERRIDE_LOADERS) {
-      drawLoader(ctx, loader, fieldToCanvas, pxPerIn);
-    }
-
-    // 6. All 9 Goals
-    for (const goal of OVERRIDE_GOALS) {
-      drawGoal(ctx, goal, fieldToCanvas, pxPerIn);
-    }
-
-    // 7. All On-Field Cups (36) & Pins (37 Match / 32 Skills)
-    if (showPieces) {
-      for (const cup of OVERRIDE_CUPS) {
-        drawCup(ctx, cup, fieldToCanvas, pxPerIn);
+    if (!blankField) {
+      // 5. All 4 Wall Toggles & 4 Match Loaders
+      for (const toggle of OVERRIDE_TOGGLES) {
+        drawToggle(ctx, toggle, fieldToCanvas, pxPerIn);
       }
-      for (const pin of OVERRIDE_PINS) {
-        if (pin.matchOnly && routineMode !== 'match') continue;
-        drawPin(ctx, pin, fieldToCanvas, pxPerIn);
+      for (const loader of OVERRIDE_LOADERS) {
+        drawLoader(ctx, loader, fieldToCanvas, pxPerIn);
+      }
+
+      // 6. All 9 Goals
+      for (const goal of OVERRIDE_GOALS) {
+        drawGoal(ctx, goal, fieldToCanvas, pxPerIn);
+      }
+
+      // 7. All On-Field Cups (36) & Pins (37 Match / 32 Skills)
+      if (showPieces) {
+        for (const cup of OVERRIDE_CUPS) {
+          drawCup(ctx, cup, fieldToCanvas, pxPerIn);
+        }
+        for (const pin of OVERRIDE_PINS) {
+          if (pin.matchOnly && routineMode !== 'match') continue;
+          drawPin(ctx, pin, fieldToCanvas, pxPerIn);
+        }
       }
     }
 
@@ -824,7 +876,7 @@ export function FieldCanvas({
       }
     }
 
-    // 9. Velocity-encoded spline with dark casing for crisp legibility over gray mats & tape
+    // 9. Velocity-encoded spline with adaptive halo for crisp legibility
     const vRef = Math.max(1, trajectory.drivetrainMetrics.realisticSpeedInPerSec);
     const isReplacingStroke = livePreview !== null && !livePreview.extendFromEnd;
     if (samples.length > 1) {
@@ -833,7 +885,7 @@ export function FieldCanvas({
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Dark halo pass
+      // Subtle casing halo (lighter on clean white calibration background)
       ctx.beginPath();
       const firstPt = fieldToCanvas(samples[0].x, samples[0].y);
       ctx.moveTo(firstPt.cx, firstPt.cy);
@@ -841,8 +893,8 @@ export function FieldCanvas({
         const pb = fieldToCanvas(samples[i].x, samples[i].y);
         ctx.lineTo(pb.cx, pb.cy);
       }
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
-      ctx.lineWidth = 6.6;
+      ctx.strokeStyle = blankField && !isDark ? 'rgba(0, 0, 0, 0.12)' : 'rgba(0, 0, 0, 0.5)';
+      ctx.lineWidth = blankField && !isDark ? 5.6 : 6.6;
       ctx.stroke();
 
       // Colored velocity segments
@@ -1154,7 +1206,7 @@ export function FieldCanvas({
             activeSeg.snapKind === 'cardinal'
               ? 'Straight'
               : activeSeg.snapKind === 'diagonal45'
-                ? 'Diag 45°'
+                ? 'Diagonal'
                 : 'Free';
           const turnStr =
             activeSeg.turnFromPrevDeg !== null && Math.abs(activeSeg.turnFromPrevDeg) >= 1
@@ -1194,6 +1246,7 @@ export function FieldCanvas({
     drivetrain,
     routineMode,
     alliance,
+    blankField,
     canvasTool,
     showSweptEnvelope,
     showPieces,
@@ -1470,15 +1523,17 @@ export function FieldCanvas({
           >
             Footprint
           </button>
-          <button
-            id="toggle-field-pieces"
-            type="button"
-            className="view-toggle-btn"
-            aria-pressed={showPieces}
-            onClick={() => setShowPieces((v) => !v)}
-          >
-            Pieces
-          </button>
+          {!blankField && (
+            <button
+              id="toggle-field-pieces"
+              type="button"
+              className="view-toggle-btn"
+              aria-pressed={showPieces}
+              onClick={() => setShowPieces((v) => !v)}
+            >
+              Pieces
+            </button>
+          )}
         </div>
       </div>
 
@@ -1543,7 +1598,11 @@ export function FieldCanvas({
           id="field-canvas"
           className={`field-canvas ${canvasTool === 'draw' ? 'field-canvas--draw' : ''} ${canvasTool === 'edit' && isDragging ? 'field-canvas--dragging' : ''}`}
           role="img"
-          aria-label={`Interactive 12 by 12 foot VEX V5 Override field showing 9 goals, 4 loaders, 4 toggles, ${showPieces ? '36 cups, ' : ''}${waypoints.length} waypoints, and ${drivetrain.robotName} robot at (${activeSample.x.toFixed(1)}, ${activeSample.y.toFixed(1)}) inches, heading ${activeSample.headingDeg.toFixed(0)} degrees.`}
+          aria-label={
+            blankField
+              ? `Blank 12 by 12 foot calibration grid showing ${waypoints.length} waypoints and ${drivetrain.robotName} robot at (${activeSample.x.toFixed(1)}, ${activeSample.y.toFixed(1)}) inches, heading ${activeSample.headingDeg.toFixed(0)} degrees.`
+              : `Interactive 12 by 12 foot VEX V5 Override field showing 9 goals, 4 loaders, 4 toggles, ${showPieces ? '36 cups, ' : ''}${waypoints.length} waypoints, and ${drivetrain.robotName} robot at (${activeSample.x.toFixed(1)}, ${activeSample.y.toFixed(1)}) inches, heading ${activeSample.headingDeg.toFixed(0)} degrees.`
+          }
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}

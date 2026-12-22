@@ -189,3 +189,14 @@ export function CursorMoveIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function GamepadIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="2" y="6" width="20" height="12" rx="5" />
+      <path d="M6 12h4M8 10v4" />
+      <circle cx="15.5" cy="11" r="0.8" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="13" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

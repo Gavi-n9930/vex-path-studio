@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { DriverPracticePanel } from './components/DriverPracticePanel.tsx';
 import { DrivetrainPanel } from './components/DrivetrainPanel.tsx';
 import { ExportPanel } from './components/ExportPanel.tsx';
 import { FieldCanvas } from './components/FieldCanvas.tsx';
@@ -793,6 +794,7 @@ export default function App() {
                   drivetrain={drivetrain}
                   routineMode={activeRoutine.mode}
                   alliance={activeRoutine.alliance}
+                  blankField={activeRoutine.id === 's-curve-cal'}
                   currentTime={playback.currentTime}
                   isPlaying={playback.isPlaying}
                   playbackRate={playback.playbackRate}
@@ -822,6 +824,18 @@ export default function App() {
                   onSeek={playback.seek}
                 />
               </div>
+            </>
+          )}
+
+          {activeTab === 'practice' && (
+            <>
+              <div className="view-header">
+                <h1 className="t-large-title">Driver Practice</h1>
+                <p className="view-subtitle">
+                  Drive the 3D VEX V5 Override field from a real Alliance Station perspective with an Xbox controller or keyboard, and customize your robot build.
+                </p>
+              </div>
+              <DriverPracticePanel drivetrain={drivetrain} />
             </>
           )}
 

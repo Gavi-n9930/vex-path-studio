@@ -28,6 +28,7 @@ interface ToolbarProps {
 
 const VIEW_TITLES: Record<NavTab, string> = {
   planner: 'Planner',
+  practice: 'Driver Practice',
   drivetrain: 'Drivetrain',
   telemetry: 'Telemetry',
   export: 'Export',
@@ -65,56 +66,58 @@ export function Toolbar({
         </div>
       </div>
 
-      <div className="toolbar-center">
-        <div className="toolbar-pill glass">
-          <button
-            id="btn-undo"
-            type="button"
-            className="btn btn--plain btn--sm"
-            disabled={!canUndo}
-            onClick={onUndo}
-            aria-label="Undo last change"
-            title="Undo (Ctrl+Z)"
-          >
-            <UndoIcon width={15} height={15} />
-            <span>Undo</span>
-          </button>
-          <button
-            id="btn-redo"
-            type="button"
-            className="btn btn--plain btn--sm"
-            disabled={!canRedo}
-            onClick={onRedo}
-            aria-label="Redo last change"
-            title="Redo (Ctrl+Shift+Z)"
-          >
-            <RedoIcon width={15} height={15} />
-            <span>Redo</span>
-          </button>
-          {activeTab === 'planner' && (
-            <div className="segmented segmented--toolbar" role="group" aria-label="Canvas tool">
-              <button
-                id="btn-tool-draw"
-                type="button"
-                aria-pressed={canvasTool === 'draw'}
-                onClick={() => onChangeCanvasTool('draw')}
-              >
-                <PencilIcon width={13} height={13} />
-                <span>Draw</span>
-              </button>
-              <button
-                id="btn-tool-edit"
-                type="button"
-                aria-pressed={canvasTool === 'edit'}
-                onClick={() => onChangeCanvasTool('edit')}
-              >
-                <CursorMoveIcon width={13} height={13} />
-                <span>Edit</span>
-              </button>
-            </div>
-          )}
+      {activeTab !== 'practice' && (
+        <div className="toolbar-center">
+          <div className="toolbar-pill glass">
+            <button
+              id="btn-undo"
+              type="button"
+              className="btn btn--plain btn--sm"
+              disabled={!canUndo}
+              onClick={onUndo}
+              aria-label="Undo last change"
+              title="Undo (Ctrl+Z)"
+            >
+              <UndoIcon width={15} height={15} />
+              <span>Undo</span>
+            </button>
+            <button
+              id="btn-redo"
+              type="button"
+              className="btn btn--plain btn--sm"
+              disabled={!canRedo}
+              onClick={onRedo}
+              aria-label="Redo last change"
+              title="Redo (Ctrl+Shift+Z)"
+            >
+              <RedoIcon width={15} height={15} />
+              <span>Redo</span>
+            </button>
+            {activeTab === 'planner' && (
+              <div className="segmented segmented--toolbar" role="group" aria-label="Canvas tool">
+                <button
+                  id="btn-tool-draw"
+                  type="button"
+                  aria-pressed={canvasTool === 'draw'}
+                  onClick={() => onChangeCanvasTool('draw')}
+                >
+                  <PencilIcon width={13} height={13} />
+                  <span>Draw</span>
+                </button>
+                <button
+                  id="btn-tool-edit"
+                  type="button"
+                  aria-pressed={canvasTool === 'edit'}
+                  onClick={() => onChangeCanvasTool('edit')}
+                >
+                  <CursorMoveIcon width={13} height={13} />
+                  <span>Edit</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="toolbar-pill glass">
         {activeTab === 'export' ? (

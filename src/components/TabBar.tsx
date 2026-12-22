@@ -1,4 +1,4 @@
-import { ChartIcon, CodeIcon, GaugeIcon, RouteIcon } from './Icons.tsx';
+import { ChartIcon, CodeIcon, GamepadIcon, GaugeIcon, RouteIcon } from './Icons.tsx';
 import type { NavTab } from './Sidebar.tsx';
 
 interface TabBarProps {
@@ -8,6 +8,7 @@ interface TabBarProps {
 
 const ITEMS: { id: NavTab; label: string; icon: typeof RouteIcon }[] = [
   { id: 'planner', label: 'Planner', icon: RouteIcon },
+  { id: 'practice', label: 'Practice', icon: GamepadIcon },
   { id: 'drivetrain', label: 'Drivetrain', icon: GaugeIcon },
   { id: 'telemetry', label: 'Telemetry', icon: ChartIcon },
   { id: 'export', label: 'Export', icon: CodeIcon },

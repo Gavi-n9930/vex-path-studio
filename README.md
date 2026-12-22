@@ -12,7 +12,8 @@ Connects directly to two earlier repositories on this profile:
 
 ## Key Features
 
-- **Authentic VEX V5RC Override Field & Freehand Path Drawing** — High-DPI HTML5 `<canvas>` rendering the real 2026–2027 VEX V5RC **Override** field (anti-static gray interlocking foam tiles, checkered GPS perimeter, official white/red/blue tape lines, all 9 Goals, 4 Match Loaders, 4 Wall Toggles, 36 Cups, and 37 Match / 32 Skills Pins). Draw paths directly without moving the robot with automatic straight / 45° / 90° line detection (`Auto-Line`), live alignment guide rays, and Ramer-Douglas-Peucker simplification — or switch to **Edit** to drag waypoints and tangent handles.
+- **Authentic VEX V5RC Override Field & Freehand Path Drawing** — High-DPI HTML5 `<canvas>` rendering the real 2026–2027 VEX V5RC **Override** field (anti-static gray interlocking foam tiles, checkered GPS perimeter, official white/red/blue tape lines, all 9 Goals, 4 Match Loaders, 4 Wall Toggles, 36 Cups, and 37 Match / 32 Skills Pins). Draw paths directly without moving the robot with automatic straight / 45° / 90° line detection (`Auto-Line`), live alignment guide rays, and Ramer-Douglas-Peucker simplification — or switch to **Edit** to drag waypoints and tangent handles. **S-Curve Calibration** uses a clean blank calibration grid with no game field background.
+- **Fixed-Station 3D Driver Practice (Xbox Controller)** — True human Alliance Station 3D perspective view (`Red Station`, `Blue Station`, `Audience`, with `Eye Level` / `Tall` / `Bleacher` heights — no FPV) supporting **Xbox controllers** via the W3C Gamepad API plus keyboard fallback. Includes 5 robot presets led by a detailed **Claw + 3-Stage Cascade** build (articulated dual-jaw claw, 3 telescoping cascade lift stages, V5 Brain & battery, and passive wall-toggle bumpers) alongside **All-Around Stacker**, **Speed Rush Bot**, **Midfield Heavy Tank**, and **X-Drive Holonomic**, plus Drivetrain tab sync, deep build customizations, controller tuning, authentic `<SC2>`–`<SC5>` Pin→Cup→Pin goal stacking & two-half visibility scoring, strictly passive contact-only wall toggles, `<SG6>` possession rules, and `1:45` Match / `1:00` Skills timers.
 - **Live Simulation Playback** — `requestAnimationFrame` transport controls (`0.5×`, `1×`, `2×`, timeline scrubber, Spacebar Play/Pause) inside a floating Liquid Glass capsule respecting `prefers-reduced-motion`, plus Match (`15s`) and Skills (`60s`) budget checks.
 - **Drivetrain Physics Workbench** — Full-width preset segmented control (`360 RPM · 3.25"`, `450 RPM · 2.75"`, `600 RPM · 2.75"`, `200 RPM · 3.25"`) with real-time recalculation of wheel RPM, free/realistic speed, stall torque, pushing force, and acceleration ceilings.
 - **Synchronized Telemetry Charts** — Interactive SVG charts for Center/Left/Right wheel velocity vs. time, curvature & centripetal load (`g`) vs. distance, and acceleration & heading vs. time, plus an alternating-row data table and CSV export.
@@ -58,13 +59,16 @@ src/
 │   ├── profiler.ts             # 3-pass velocity profiler, wall collision, binary search
 │   ├── pathDetect.ts           # Freehand stroke simplification & straight/45°/90° angle snapping
 │   ├── fieldLayout.ts          # Authentic 2026–2027 VEX V5RC Override field coordinates & palette
+│   ├── driverSim.ts            # Driver Practice physics, robot presets, Xbox tuning & Override scoring
+│   ├── practiceRenderer3d.ts   # Fixed-station 3D perspective renderer (no FPV)
 │   ├── exporter.ts             # Simplified V5, LemLib, JAR, CSV, JSON exporters
 │   ├── presets.ts              # 4 VEX V5 drivetrain presets & 4 Override sample routines
-│   └── __tests__/              # 29 Vitest unit tests
+│   └── __tests__/              # 36 Vitest unit tests
 ├── hooks/
 │   ├── useHistory.ts           # Undo/Redo state stack
-│   └── usePlayback.ts          # Reduced-motion-aware simulation clock
-├── components/                 # Sidebar, TabBar, Toolbar, FieldCanvas, Inspector, Drivetrain, Telemetry, Export
+│   ├── usePlayback.ts          # Reduced-motion-aware simulation clock
+│   └── useGamepad.ts           # W3C Gamepad API Xbox controller & keyboard input hook
+├── components/                 # Sidebar, TabBar, Toolbar, FieldCanvas, DriverPracticePanel, Inspector, Drivetrain, Telemetry, Export
 └── styles/
     ├── apple-tokens.css        # Verified light/dark Apple HIG semantic tokens
     └── app.css                 # Two-layer Liquid Glass functional chrome & borderless grouped lists
@@ -86,7 +90,7 @@ src/
 ```bash
 npm install
 npm run dev        # Start local dev server (http://127.0.0.1:5173)
-npm test           # Run Vitest unit tests (29 tests)
+npm test           # Run Vitest unit tests (36 tests)
 npm run typecheck  # Strict TypeScript check
 npm run build      # Production bundle -> dist/
 npm start          # Serve dist/ via Node.js static server
