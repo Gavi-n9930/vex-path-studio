@@ -686,6 +686,30 @@ export function createInitialDriverSimState(
     ? { x: -62, y: -36, headingDeg: 90 }
     : { x: 62, y: 36, headingDeg: 270 };
 
+  // <SG5> & <RSC2>: Every Robot starts the Match with one alliance-colored/yellow Pin as a Preload
+  const preloadColor: PinHalfColor = timerMode === 'skills' ? 'red' : robotCfg.alliance;
+  const preloadId = `preload-pin-${preloadColor}`;
+  const startRad = (startPose.headingDeg * Math.PI) / 180;
+  const startFx = Math.sin(startRad);
+  const startFy = Math.cos(startRad);
+  const startOffset =
+    robotCfg.mechanism === 'claw-cascade' ? robotCfg.lengthIn / 2 + 3.6 : robotCfg.lengthIn / 2 + 2.2;
+  pieces.push({
+    id: preloadId,
+    kind: 'pin',
+    x: startPose.x + startFx * startOffset,
+    y: startPose.y + startFy * startOffset,
+    z: 2.8,
+    vx: 0,
+    vy: 0,
+    pinColor: preloadColor,
+    pinBottomColor: 'yellow',
+    stackedOnGoalId: null,
+    stackLevel: 0,
+    restingOnCupId: null,
+    heldByRobot: true,
+  });
+
   const duration = timerMode === 'match' ? 105 : timerMode === 'skills' ? 60 : 0;
 
   return {
@@ -696,9 +720,9 @@ export function createInitialDriverSimState(
       omegaDegPerSec: 0,
       liftHeightIn: 0,
       liftTargetLevel: 0,
-      clawOpen: 0.75,
+      clawOpen: 0.08,
       intakeSpin: 0,
-      heldPinId: null,
+      heldPinId: preloadId,
       heldCupId: null,
       wheelSpinRad: 0,
     },
@@ -709,7 +733,7 @@ export function createInitialDriverSimState(
     timeRemainingSec: duration,
     elapsedSec: 0,
     timerRunning: false,
-    lastActionNote: `Parked at ${isRed ? 'Red' : 'Blue'} Station. Grab from floor or Match Loaders, then release over a Goal to stack.`,
+    lastActionNote: `Parked at ${isRed ? 'Red' : 'Blue'} Station with ${preloadColor}/yellow Preload Pin (<SG5>).`,
     actionCooldownSec: 0,
   };
 }

@@ -100,9 +100,14 @@ describe('Driver Practice simulation engine', () => {
     expect(dDiag).toBeGreaterThanOrEqual(halfL + goalRadius - 0.1);
   });
 
-  it('keeps Pins and Cups separated and blocks grabbing floor pieces when cascade is raised', () => {
+  it('starts every match with an <SG5> alliance Preload Pin and blocks grabbing floor pieces when cascade is raised', () => {
     const cfg = PRACTICE_ROBOT_PRESETS[0];
     let state = createInitialDriverSimState(cfg, 'match');
+    expect(state.robot.heldPinId).toBe('preload-pin-red');
+    expect(state.robot.heldCupId).toBeNull();
+    const preload = state.pieces.find((p) => p.id === 'preload-pin-red')!;
+    expect(preload.pinColor).toBe('red');
+    expect(preload.pinBottomColor).toBe('yellow');
 
     // Starting standing pin on wall cup must be elevated above z = 0
     const wallPin = state.pieces.find((p) => p.id === 'pin-wall-n-w')!;
@@ -111,10 +116,11 @@ describe('Driver Practice simulation engine', () => {
     expect(wallPin.z).toBeGreaterThan(2.5);
     expect(wallPin.restingOnCupId).toBe(wallCup.id);
 
-    // Raise cascade to Stage 3 (22") -> MUST NOT be able to grab floor pieces!
+    // Clear preload and raise cascade to Stage 3 (22") -> MUST NOT be able to grab floor pieces!
     state = {
       ...state,
-      robot: { ...state.robot, x: wallPin.x, y: wallPin.y - 12, headingDeg: 0, liftHeightIn: 22, liftTargetLevel: 3 },
+      pieces: state.pieces.filter((p) => p.id !== 'preload-pin-red'),
+      robot: { ...state.robot, heldPinId: null, x: wallPin.x, y: wallPin.y - 12, headingDeg: 0, liftHeightIn: 22, liftTargetLevel: 3 },
     };
     state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
     expect(state.robot.heldPinId).toBeNull();
@@ -145,89 +151,69 @@ describe('Driver Practice simulation engine', () => {
     expect(Math.hypot(relPin.x - relCup.x, relPin.y - relCup.y)).toBeGreaterThanOrEqual(3.15);
   });
 
-  it('prevents flipping a Cup-on-bottom pair onto an empty Goal, and seats Cup+Pin onto an existing Pin in ONE press', () => {
+  it('prevents flipping a Cup-on-bottom pair onto an empty Goal, and seats Preload Pin + Cup/Pin stack in ONE press', () => {
     const cfg = PRACTICE_ROBOT_PRESETS[0];
     let state = createInitialDriverSimState(cfg, 'skills');
 
-    // 1. Grab nested Cup (bottom) + Pin (top) pair in ONE press at Floor
-    const wallPin = state.pieces.find((p) => p.id === 'pin-wall-n-w')!;
-    const wallCup = state.pieces.find((p) => p.id === 'cup-n-w-2')!;
-    state = {
-      ...state,
-      robot: { ...state.robot, x: wallPin.x, y: wallPin.y - 12, headingDeg: 0 },
-    };
-    state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    expect(state.robot.heldPinId).toBe(wallPin.id);
-    expect(state.robot.heldCupId).toBe(wallCup.id);
-
-    // 2. Try to place Cup-on-bottom + Pin-on-top onto an EMPTY Goal (-48, -24) even when raised -> MUST REJECT!
+    // 1. Place the starting <SG5> Preload Pin onto empty Red Alliance Goal (-48, -24)
+    // At Floor (0") -> too low to clear Goal
     state = {
       ...state,
       actionCooldownSec: 0,
-      robot: { ...state.robot, x: -48, y: -36.5, headingDeg: 0, liftHeightIn: 5.5, liftTargetLevel: 1 },
+      robot: { ...state.robot, x: -48, y: -36.5, headingDeg: 0, liftHeightIn: 0, liftTargetLevel: 0 },
     };
     state = stepDriverSim(state, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    expect(state.robot.heldPinId).toBe(wallPin.id); // Still held — cannot flip Pin through Cup!
-    expect(state.robot.heldCupId).toBe(wallCup.id);
+    expect(state.robot.heldPinId).toBe('preload-pin-red');
 
-    // 3. Start fresh: grab a standalone Red/Yellow Pin (no Cup under it), raise to Stage 1, and seat Level 1 on empty Goal
-    let s2 = createInitialDriverSimState(cfg, 'skills');
-    const standalonePin = s2.pieces.find((p) => p.id === 'pin-cross-se2-s')!;
-    s2 = {
-      ...s2,
-      robot: { ...s2.robot, x: standalonePin.x, y: standalonePin.y - 11.5, headingDeg: 0, liftHeightIn: 0, liftTargetLevel: 0 },
-    };
-    s2 = stepDriverSim(s2, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    expect(s2.robot.heldPinId).toBe(standalonePin.id);
-    expect(s2.robot.heldCupId).toBeNull();
-
-    // At Floor (0") -> too low to clear Goal
-    s2 = {
-      ...s2,
+    // Manually raise to Stage 1 (5.5") -> seats Level 1 Preload Pin cleanly!
+    state = {
+      ...state,
       actionCooldownSec: 0,
-      robot: { ...s2.robot, x: -48, y: -36.5, headingDeg: 0, liftHeightIn: 0, liftTargetLevel: 0 },
+      robot: { ...state.robot, liftHeightIn: 5.5, liftTargetLevel: 1 },
     };
-    s2 = stepDriverSim(s2, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    expect(s2.robot.heldPinId).toBe(standalonePin.id);
-
-    // Manually raise to Stage 1 (5.5") -> seats Level 1 Pin cleanly!
-    s2 = {
-      ...s2,
-      actionCooldownSec: 0,
-      robot: { ...s2.robot, liftHeightIn: 5.5, liftTargetLevel: 1 },
-    };
-    s2 = stepDriverSim(s2, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    expect(s2.robot.heldPinId).toBeNull();
-    const placedPin1 = s2.pieces.find((p) => p.id === standalonePin.id)!;
+    state = stepDriverSim(state, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(state.robot.heldPinId).toBeNull();
+    const placedPin1 = state.pieces.find((p) => p.id === 'preload-pin-red')!;
     expect(placedPin1.stackedOnGoalId).toBe('goal-red-1');
     expect(placedPin1.stackLevel).toBe(1);
     expect(placedPin1.z).toBeCloseTo(computeGoalStackZ('alliance-red', 1, 'pin'), 3);
 
-    // 4. Now grab a Cup (bottom) + Pin (top) pair at Floor, raise to Stage 2 (12.5"), and stack onto the Goal with Pin 1!
-    const pairPin = s2.pieces.find((p) => p.id === 'pin-wall-n-w')!;
-    const pairCup = s2.pieces.find((p) => p.id === 'cup-n-w-2')!;
-    s2 = {
-      ...s2,
+    // 2. Grab nested Cup (bottom) + Pin (top) pair in ONE press at Floor
+    const pairPin = state.pieces.find((p) => p.id === 'pin-wall-n-w')!;
+    const pairCup = state.pieces.find((p) => p.id === 'cup-n-w-2')!;
+    state = {
+      ...state,
       actionCooldownSec: 0,
-      robot: { ...s2.robot, x: pairPin.x, y: pairPin.y - 12, headingDeg: 0, liftHeightIn: 0, liftTargetLevel: 0 },
+      robot: { ...state.robot, x: pairPin.x, y: pairPin.y - 12, headingDeg: 0, liftHeightIn: 0, liftTargetLevel: 0 },
     };
-    s2 = stepDriverSim(s2, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    expect(s2.robot.heldPinId).toBe(pairPin.id);
-    expect(s2.robot.heldCupId).toBe(pairCup.id);
+    state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(state.robot.heldPinId).toBe(pairPin.id);
+    expect(state.robot.heldCupId).toBe(pairCup.id);
 
-    s2 = {
-      ...s2,
+    // Try to place Cup-on-bottom + Pin-on-top onto an EMPTY Goal (-24, -48) -> MUST REJECT!
+    state = {
+      ...state,
       actionCooldownSec: 0,
-      robot: { ...s2.robot, x: -48, y: -36.5, headingDeg: 0, liftHeightIn: 12.5, liftTargetLevel: 2 },
+      robot: { ...state.robot, x: -24, y: -60.5, headingDeg: 0, liftHeightIn: 5.5, liftTargetLevel: 1 },
     };
-    s2 = stepDriverSim(s2, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
-    expect(s2.robot.heldCupId).toBeNull();
-    expect(s2.robot.heldPinId).toBeNull();
-    expect(s2.pieces.find((p) => p.id === pairCup.id)!.stackLevel).toBe(2);
-    expect(s2.pieces.find((p) => p.id === pairPin.id)!.stackLevel).toBe(3);
+    state = stepDriverSim(state, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(state.robot.heldPinId).toBe(pairPin.id);
+    expect(state.robot.heldCupId).toBe(pairCup.id);
 
-    // Pin 1 (red top) is inside gray-up Cup's CLEAR bottom half -> visible = 5 pts Red!
-    const score = computeOverrideScore(s2, cfg);
+    // 3. Stack that Cup (bottom) + Pin (top) pair onto goal-red-1 (which has Pin 1) at Stage 2 -> seats Levels 2 & 3 in ONE press!
+    state = {
+      ...state,
+      actionCooldownSec: 0,
+      robot: { ...state.robot, x: -48, y: -36.5, headingDeg: 0, liftHeightIn: 12.5, liftTargetLevel: 2 },
+    };
+    state = stepDriverSim(state, { ...IDLE_INPUT, outtake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
+    expect(state.robot.heldCupId).toBeNull();
+    expect(state.robot.heldPinId).toBeNull();
+    expect(state.pieces.find((p) => p.id === pairCup.id)!.stackLevel).toBe(2);
+    expect(state.pieces.find((p) => p.id === pairPin.id)!.stackLevel).toBe(3);
+
+    // Preload Pin 1 (red top) is inside gray-up Cup's CLEAR bottom half -> visible = 5 pts Red!
+    const score = computeOverrideScore(state, cfg);
     expect(score.redPins).toBe(1);
     expect(score.redTotal).toBe(5);
     expect(isPointInMidfield(10, 10)).toBe(true);
@@ -266,11 +252,12 @@ describe('Driver Practice simulation engine', () => {
     expect(state.loaderSupply.redPins).toBe(11);
     expect(state.loaderSupply.redCups).toBe(10);
 
-    // Park right in front of Red SW Loader (-72, -60) facing West (270°) with cascade on Floor
+    // Park empty-handed right in front of Red SW Loader (-72, -60) facing West (270°) with cascade on Floor
     state = {
       ...state,
       actionCooldownSec: 0,
-      robot: { ...state.robot, x: -56.5, y: -60, headingDeg: 270, liftHeightIn: 0, liftTargetLevel: 0 },
+      pieces: state.pieces.filter((p) => p.id !== 'preload-pin-red'),
+      robot: { ...state.robot, heldPinId: null, x: -56.5, y: -60, headingDeg: 270, liftHeightIn: 0, liftTargetLevel: 0 },
     };
     // ONE single intake press loads BOTH Pin and Cup!
     state = stepDriverSim(state, { ...IDLE_INPUT, intake: true }, cfg, DEFAULT_CONTROLLER_TUNING, 0.02);
